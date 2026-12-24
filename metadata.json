@@ -1,0 +1,6 @@
+{
+  "name": "AGRI-D MARKET",
+  "description": "Marketplace de produits vivriers de première nécessité avec panier de commande, espace vendeur et négociation centralisée sur WhatsApp par l'équipe AGRI-D MARKET.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
