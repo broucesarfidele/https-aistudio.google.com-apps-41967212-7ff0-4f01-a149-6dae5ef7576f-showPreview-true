@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ArrowRight, MessageCircle, Plus, Search, X } from 'lucide-react';
+import { ArrowRight, MessageCircle, Package, Pencil, Plus, Search, X } from 'lucide-react';
 import type {
   MarketplaceSettings,
   Product,
@@ -13,6 +13,7 @@ import {
   buildProductNegotiationUrl,
 } from '../utils/whatsapp';
 import { ArtisanImage } from './ArtisanImage';
+import { HeroCoverSlideshow } from './HeroCoverSlideshow';
 
 type SortOption = 'featured' | 'price-asc' | 'price-desc' | 'newest';
 
@@ -21,9 +22,13 @@ interface StorefrontViewProps {
   suppliers: SupplierZone[];
   products: Product[];
   selectedSupplierFilter: string;
+  isAdmin?: boolean;
   onChangeSupplierFilter: (supplierId: string) => void;
   onSelectProduct: (product: Product) => void;
   onQuickAdd: (product: Product) => void;
+  onEditProduct?: (product: Product) => void;
+  onCreateProduct?: () => void;
+  onOpenAdminCatalogue?: () => void;
   onOpenSeller: () => void;
 }
 
@@ -32,9 +37,13 @@ export function StorefrontView({
   suppliers,
   products,
   selectedSupplierFilter,
+  isAdmin = false,
   onChangeSupplierFilter,
   onSelectProduct,
   onQuickAdd,
+  onEditProduct,
+  onCreateProduct,
+  onOpenAdminCatalogue,
   onOpenSeller,
 }: StorefrontViewProps) {
   const [selectedCategory, setSelectedCategory] = useState<'Tous' | ProductCategory>('Tous');
@@ -160,50 +169,8 @@ export function StorefrontView({
             </div>
           </div>
 
-          {/* Editable cover layout: 3-photo collage or full single banner */}
-          {settings.heroCover.layout === 'single' ? (
-            <div className="overflow-hidden rounded-lg bg-[#EFF2F0] aspect-[16/10] lg:col-span-7 lg:aspect-auto lg:min-h-[420px]">
-              <ArtisanImage
-                src={settings.heroCover.mainImageUrl}
-                alt="Couverture principale AGRI-D MARKET"
-                title="AGRI-D MARKET"
-                category="Produits vivriers"
-                className="h-full w-full object-cover"
-              />
-            </div>
-          ) : (
-            <div className="grid grid-cols-12 gap-3 lg:col-span-7 lg:min-h-[420px]">
-              <div className="col-span-7 overflow-hidden rounded-lg bg-[#EFF2F0]">
-                <ArtisanImage
-                  src={settings.heroCover.mainImageUrl}
-                  alt="Image principale de couverture AGRI-D MARKET"
-                  title="Maraîchage frais"
-                  category="Arrivage quotidien"
-                  className="h-full w-full object-cover"
-                />
-              </div>
-              <div className="col-span-5 grid grid-rows-2 gap-3">
-                <div className="overflow-hidden rounded-lg bg-[#EFF2F0]">
-                  <ArtisanImage
-                    src={settings.heroCover.topRightImageUrl}
-                    alt="Vignette de couverture AGRI-D MARKET"
-                    title="Sélection vivrière"
-                    category="Qualité vérifiée"
-                    className="h-full w-full object-cover"
-                  />
-                </div>
-                <div className="overflow-hidden rounded-lg bg-[#EFF2F0]">
-                  <ArtisanImage
-                    src={settings.heroCover.bottomRightImageUrl}
-                    alt="Vignette secondaire AGRI-D MARKET"
-                    title="Arrivages du jour"
-                    category="Détail & Gros"
-                    className="h-full w-full object-cover"
-                  />
-                </div>
-              </div>
-            </div>
-          )}
+          {/* Editable cover layout with automatic looping slideshow */}
+          <HeroCoverSlideshow heroCover={settings.heroCover} products={products} />
         </div>
 
         {/* Full-width 4-column commitment strip below hero */}
@@ -325,6 +292,36 @@ export function StorefrontView({
           ) : null}
         </div>
 
+        {isAdmin ? (
+          <div className="mt-5 flex flex-col gap-3 rounded-lg border border-[#C8D8D0] bg-[#EBF1EE] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-xs font-medium text-[#1F4A3A]">
+              Mode équipe actif : cliquez sur <span className="font-semibold">Modifier</span> sur n’importe quel produit pour le mettre à jour directement.
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              {onCreateProduct ? (
+                <button
+                  type="button"
+                  onClick={onCreateProduct}
+                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-md bg-[#1F4A3A] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#16362A] whitespace-nowrap cursor-pointer"
+                >
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Nouveau produit</span>
+                </button>
+              ) : null}
+              {onOpenAdminCatalogue ? (
+                <button
+                  type="button"
+                  onClick={onOpenAdminCatalogue}
+                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-md border border-[#1F4A3A]/30 bg-white px-3 py-1.5 text-xs font-medium text-[#1F4A3A] hover:bg-[#F8F9F8] whitespace-nowrap cursor-pointer"
+                >
+                  <Package className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Gérer tout le catalogue</span>
+                </button>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
+
         {/* Product Grid */}
         {filteredProducts.length === 0 ? (
           <div className="mt-12 rounded-lg border border-[#E2E5E2] bg-white px-6 py-16 text-center">
@@ -385,6 +382,18 @@ export function StorefrontView({
                         className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                       />
                     </button>
+
+                    {isAdmin && onEditProduct ? (
+                      <button
+                        type="button"
+                        onClick={() => onEditProduct(product)}
+                        className="absolute left-3 top-3 inline-flex min-h-[34px] items-center gap-1.5 rounded-md bg-[#1F4A3A] px-3 py-1.5 text-xs font-medium text-white shadow-sm transition-colors hover:bg-[#16362A] cursor-pointer"
+                        aria-label={`Modifier ${product.title}`}
+                      >
+                        <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Modifier</span>
+                      </button>
+                    ) : null}
 
                     <div className="absolute bottom-3 right-3 flex items-center gap-1.5">
                       <a

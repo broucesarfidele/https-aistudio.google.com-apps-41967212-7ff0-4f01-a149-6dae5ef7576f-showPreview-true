@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { MessageCircle, Minus, Plus, ShoppingBag, X } from 'lucide-react';
+import { MessageCircle, Minus, Pencil, Plus, ShoppingBag, X } from 'lucide-react';
 import type { MarketplaceSettings, Product, SupplierZone } from '../types/marketplace';
 import { formatFcfa, formatWeight, normalizePriceTiers } from '../utils/format';
 import {
@@ -12,18 +12,22 @@ interface ProductModalProps {
   settings: MarketplaceSettings;
   product: Product | null;
   supplier: SupplierZone | undefined;
+  isAdmin?: boolean;
   onClose: () => void;
   onAddToCart: (product: Product, variant: string, quantity: number) => void;
   onFilterBySupplier: (supplierId: string) => void;
+  onEditProduct?: (product: Product) => void;
 }
 
 export function ProductModal({
   settings,
   product,
   supplier,
+  isAdmin = false,
   onClose,
   onAddToCart,
   onFilterBySupplier,
+  onEditProduct,
 }: ProductModalProps) {
   const [selectedVariant, setSelectedVariant] = useState('');
   const [quantity, setQuantity] = useState(1);
@@ -260,6 +264,21 @@ export function ProductModal({
               <MessageCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>Négocier ce lot avec l’équipe AGRI-D sur WhatsApp</span>
             </a>
+
+            {isAdmin && onEditProduct ? (
+              <button
+                type="button"
+                onClick={() => {
+                  const current = product;
+                  onClose();
+                  onEditProduct(current);
+                }}
+                className="mt-2.5 inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-md bg-[#141916] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#2A332D] cursor-pointer"
+              >
+                <Pencil className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>Modifier ce produit (Desk Équipe)</span>
+              </button>
+            ) : null}
 
             {/* Specs */}
             <dl className="mt-6 divide-y divide-[#E2E5E2] border-t border-b border-[#E2E5E2] text-xs">

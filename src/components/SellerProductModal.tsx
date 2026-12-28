@@ -15,14 +15,16 @@ interface SellerProductModalProps {
   isOpen: boolean;
   editingProduct: Product | null;
   suppliers: SupplierZone[];
+  canEditFloorPrice?: boolean;
   onClose: () => void;
-  onSave: (data: Omit<Product, 'id' | 'createdAt'>, existingId?: string) => void;
+  onSave: (data: Omit<Product, 'id' | 'createdAt'>, existingId?: string) => Promise<void> | void;
 }
 
 export function SellerProductModal({
   isOpen,
   editingProduct,
   suppliers,
+  canEditFloorPrice = true,
   onClose,
   onSave,
 }: SellerProductModalProps) {
@@ -40,8 +42,10 @@ export function SellerProductModal({
   const [variantsText, setVariantsText] = useState('');
   const [tag, setTag] = useState('');
   const [imageUrl, setImageUrl] = useState<string>(AGRID_PHOTO_OPTIONS[0].url);
+  const [imageUploading, setImageUploading] = useState(false);
   const [approvalStatus, setApprovalStatus] = useState<ApprovalStatus>('approuve');
   const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -124,8 +128,9 @@ export function SellerProductModal({
     setPriceTiers((prev) => prev.filter((tier) => tier.id !== id));
   };
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    setError('');
     const cleanedTiers = priceTiers
       .map((t) => ({
         ...t,
@@ -142,6 +147,17 @@ export function SellerProductModal({
     }
     if (cleanedTiers.length === 0) {
       setError('Ajoutez au moins un palier de prix valide en FCFA.');
+      return;
+    }
+
+    const trimmedImage = imageUrl.trim() || AGRID_PHOTO_OPTIONS[0].url;
+    if (
+      !trimmedImage.startsWith('data:image/') &&
+      !trimmedImage.startsWith('media:') &&
+      !trimmedImage.startsWith('/') &&
+      !/^https?:\/\//i.test(trimmedImage)
+    ) {
+      setError('Veuillez choisir une image depuis votre appareil, la galerie ou un lien HTTPS.');
       return;
     }
 
@@ -163,34 +179,52 @@ export function SellerProductModal({
       .map((v) => v.trim())
       .filter(Boolean);
 
-    onSave(
-      {
-        supplierId,
-        title: title.trim(),
-        category,
-        unitLabel: unitLabel.trim() || 'Unité',
-        weightKg: parsedWeight,
-        price: baseTier.price,
-        wholesalePrice: bulkTier.price,
-        wholesaleMinQty: bulkTier.minQty,
-        priceTiers: cleanedTiers,
-        floorPrice: Math.max(0, parsedFloor),
-        minOrderQty: baseTier.minQty,
-        stock: parsedStock,
-        imageUrl: imageUrl.trim() || AGRID_PHOTO_OPTIONS[0].url,
-        imageAlt: title.trim(),
-        description:
-          description.trim() ||
-          'Produit vivrier frais sélectionné et vérifié par l’équipe AGRI-D MARKET.',
-        originNote: originNote.trim() || 'Origine vérifiée AGRI-D MARKET',
-        conservation: conservation.trim() || 'À conserver au sec et au frais',
-        variants: variants.length > 0 ? variants : [unitLabel.trim() || 'Standard'],
-        tag: tag.trim() || undefined,
-        approvalStatus,
-      },
-      editingProduct?.id
-    );
-    onClose();
+    setSaving(true);
+    try {
+      await onSave(
+        {
+          supplierId,
+          ownerUserId: editingProduct?.ownerUserId,
+          title: title.trim(),
+          category,
+          unitLabel: unitLabel.trim() || 'Unité',
+          weightKg: parsedWeight,
+          price: baseTier.price,
+          wholesalePrice: bulkTier.price,
+          wholesaleMinQty: bulkTier.minQty,
+          priceTiers: cleanedTiers,
+          floorPrice: Math.max(0, parsedFloor),
+          minOrderQty: baseTier.minQty,
+          stock: parsedStock,
+          imageUrl: trimmedImage,
+          imageAlt: title.trim(),
+          description:
+            description.trim() ||
+            'Produit vivrier frais sélectionné et vérifié par l’équipe AGRI-D MARKET.',
+          originNote: originNote.trim() || 'Origine vérifiée AGRI-D MARKET',
+          conservation: conservation.trim() || 'À conserver au sec et au frais',
+          variants: variants.length > 0 ? variants : [unitLabel.trim() || 'Standard'],
+          tag: tag.trim() || undefined,
+          approvalStatus,
+        },
+        editingProduct?.id
+      );
+      onClose();
+    } catch (err) {
+      const raw = err instanceof Error ? err.message : 'Enregistrement impossible.';
+      if (raw.startsWith('{')) {
+        try {
+          const parsed = JSON.parse(raw) as { error?: string };
+          setError(parsed.error || 'Enregistrement impossible.');
+        } catch {
+          setError('Enregistrement impossible.');
+        }
+      } else {
+        setError(raw);
+      }
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -422,30 +456,37 @@ export function SellerProductModal({
               ))}
             </div>
 
-            <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-[#E2E5E2]">
-              <label className="text-xs font-medium text-[#1F4A3A]">
-                Prix plancher fournisseur confidentiel (FCFA / u.) :
-              </label>
-              <input
-                type="number"
-                min="0"
-                step="50"
-                value={floorPrice}
-                onChange={(e) => setFloorPrice(e.target.value)}
-                placeholder="13200"
-                className="min-h-[36px] w-36 rounded-md border border-[#C8D8D0] bg-white px-2.5 py-1 font-mono text-xs tabular-nums text-[#141916] focus:border-[#1F4A3A] focus:outline-none"
-              />
-            </div>
+            {canEditFloorPrice ? (
+              <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-[#E2E5E2]">
+                <label className="text-xs font-medium text-[#1F4A3A]">
+                  Prix plancher fournisseur confidentiel (FCFA / u.) :
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  step="50"
+                  value={floorPrice}
+                  onChange={(e) => setFloorPrice(e.target.value)}
+                  placeholder="13200"
+                  className="min-h-[36px] w-36 rounded-md border border-[#C8D8D0] bg-white px-2.5 py-1 font-mono text-xs tabular-nums text-[#141916] focus:border-[#1F4A3A] focus:outline-none"
+                />
+              </div>
+            ) : (
+              <p className="pt-2 border-t border-[#E2E5E2] text-[11px] text-[#6E7871]">
+                Le prix plancher fournisseur est confidentiel et géré uniquement par la direction.
+              </p>
+            )}
           </div>
 
           {/* Image Upload / Gallery / URL */}
           <div className="border-t border-[#E2E5E2] pt-4">
             <ImagePickerField
-              label="Image du produit (import appareil, galerie ou URL)"
+              label="Photo du produit"
               value={imageUrl}
               onChange={setImageUrl}
               maxWidth={900}
               previewAspectClass="aspect-[4/3]"
+              onUploadingChange={setImageUploading}
             />
           </div>
 
@@ -519,9 +560,16 @@ export function SellerProductModal({
             </button>
             <button
               type="submit"
-              className="min-h-[40px] rounded-md bg-[#1F4A3A] px-5 py-2 text-sm font-medium text-white hover:bg-[#16362A] cursor-pointer"
+              disabled={saving || imageUploading}
+              className="min-h-[40px] rounded-md bg-[#1F4A3A] px-5 py-2 text-sm font-medium text-white hover:bg-[#16362A] disabled:opacity-60 cursor-pointer"
             >
-              {editingProduct ? 'Enregistrer les modifications' : 'Publier le produit'}
+              {imageUploading
+                ? 'Optimisation photo...'
+                : saving
+                ? 'Enregistrement...'
+                : editingProduct
+                ? 'Enregistrer les modifications'
+                : 'Publier le produit'}
             </button>
           </div>
         </form>

@@ -9,6 +9,7 @@ import {
   X,
 } from 'lucide-react';
 import type {
+  AuthUser,
   BuyerType,
   CartItem,
   CustomerDetails,
@@ -32,12 +33,14 @@ import {
   getDeliveryFeeForZone,
 } from '../utils/whatsapp';
 import { ArtisanImage } from './ArtisanImage';
+import { OrderTrackingPanel } from './OrderTrackingPanel';
 
 type DrawerTab = 'cart' | 'checkout' | 'confirmation' | 'orders';
 
 interface CartDrawerProps {
   isOpen: boolean;
   initialTab?: 'cart' | 'orders';
+  currentUser: AuthUser | null;
   settings: MarketplaceSettings;
   cart: CartItem[];
   products: Product[];
@@ -46,7 +49,8 @@ interface CartDrawerProps {
   onClose: () => void;
   onUpdateQuantity: (productId: string, variant: string, delta: number) => void;
   onRemoveItem: (productId: string, variant: string) => void;
-  onPlaceOrder: (customer: CustomerDetails) => Order | null;
+  onPlaceOrder: (customer: CustomerDetails) => Promise<Order | null>;
+  onOpenBuyerAuth: () => void;
 }
 
 const EMPTY_CUSTOMER: CustomerDetails = {
@@ -62,6 +66,7 @@ const EMPTY_CUSTOMER: CustomerDetails = {
 export function CartDrawer({
   isOpen,
   initialTab = 'cart',
+  currentUser,
   settings,
   cart,
   products,
@@ -71,18 +76,32 @@ export function CartDrawer({
   onUpdateQuantity,
   onRemoveItem,
   onPlaceOrder,
+  onOpenBuyerAuth,
 }: CartDrawerProps) {
   const [tab, setTab] = useState<DrawerTab>(initialTab);
   const [customer, setCustomer] = useState<CustomerDetails>(EMPTY_CUSTOMER);
   const [formError, setFormError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const [confirmedOrder, setConfirmedOrder] = useState<Order | null>(null);
+
+  const canPlaceBuyerOrder = Boolean(
+    currentUser && (currentUser.role === 'buyer' || currentUser.role === 'admin')
+  );
 
   useEffect(() => {
     if (isOpen) {
       setTab(initialTab);
       setFormError('');
+      if (currentUser) {
+        setCustomer((prev) => ({
+          ...prev,
+          fullName: prev.fullName || currentUser.name,
+          phone: prev.phone || currentUser.phone,
+          buyerType: currentUser.buyerType ?? prev.buyerType,
+        }));
+      }
     }
-  }, [isOpen, initialTab]);
+  }, [isOpen, initialTab, currentUser]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -126,8 +145,12 @@ export function CartDrawer({
     settings.freeShippingThreshold - subtotal
   );
 
-  const handleCheckoutSubmit = (e: FormEvent) => {
+  const handleCheckoutSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (!canPlaceBuyerOrder) {
+      setFormError('Connectez-vous avec un compte acheteur pour envoyer votre demande.');
+      return;
+    }
     if (!customer.fullName.trim() || !customer.phone.trim() || !customer.address.trim()) {
       setFormError(
         'Merci de renseigner votre nom, votre numéro WhatsApp et votre quartier/adresse.'
@@ -135,19 +158,28 @@ export function CartDrawer({
       return;
     }
     setFormError('');
-    const created = onPlaceOrder({
-      fullName: customer.fullName.trim(),
-      phone: customer.phone.trim(),
-      buyerType: customer.buyerType,
-      address: customer.address.trim(),
-      city: customer.city.trim() || 'Abidjan',
-      deliveryZone: customer.deliveryZone,
-      note: customer.note?.trim() || undefined,
-    });
-    if (created) {
-      setConfirmedOrder(created);
-      setCustomer(EMPTY_CUSTOMER);
-      setTab('confirmation');
+    setSubmitting(true);
+    try {
+      const created = await onPlaceOrder({
+        fullName: customer.fullName.trim(),
+        phone: customer.phone.trim(),
+        buyerType: customer.buyerType,
+        address: customer.address.trim(),
+        city: customer.city.trim() || 'Abidjan',
+        deliveryZone: customer.deliveryZone,
+        note: customer.note?.trim() || undefined,
+      });
+      if (created) {
+        setConfirmedOrder(created);
+        setCustomer(EMPTY_CUSTOMER);
+        setTab('confirmation');
+      }
+    } catch (err) {
+      setFormError(
+        err instanceof Error ? err.message : 'Impossible d’enregistrer la demande.'
+      );
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -186,7 +218,7 @@ export function CartDrawer({
                   : 'border-transparent text-[#6E7871] hover:text-[#141916]'
               }`}
             >
-              Demandes ({orders.length})
+              Demandes ({canPlaceBuyerOrder ? orders.length : 0})
             </button>
           </div>
 
@@ -355,11 +387,21 @@ export function CartDrawer({
 
                 <button
                   type="button"
-                  onClick={() => setTab('checkout')}
+                  onClick={() => {
+                    if (!canPlaceBuyerOrder) {
+                      setTab('checkout');
+                      return;
+                    }
+                    setTab('checkout');
+                  }}
                   className="mt-5 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-md bg-[#1F4A3A] px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#16362A] cursor-pointer"
                 >
                   <MessageCircle className="h-4 w-4" aria-hidden="true" />
-                  <span>Valider & négocier sur WhatsApp</span>
+                  <span>
+                    {canPlaceBuyerOrder
+                      ? 'Valider & négocier sur WhatsApp'
+                      : 'Se connecter & négocier'}
+                  </span>
                 </button>
               </div>
             ) : null}
@@ -367,7 +409,39 @@ export function CartDrawer({
         ) : null}
 
         {/* Tab: Checkout / Negotiation Request Form */}
-        {tab === 'checkout' ? (
+        {tab === 'checkout' && !canPlaceBuyerOrder ? (
+          <div className="flex flex-1 flex-col justify-center px-6 py-10 text-center">
+            <h3 className="font-display text-2xl text-[#141916]">
+              Compte acheteur requis
+            </h3>
+            <p className="mt-2 text-sm leading-relaxed text-[#525C55]">
+              {currentUser?.role === 'seller'
+                ? 'Vous êtes actuellement connecté en tant que Vendeur. Connectez-vous avec un compte Acheteur pour commander.'
+                : 'Créez gratuitement votre compte acheteur ou connectez-vous pour enregistrer votre panier et négocier directement avec notre équipe.'}
+            </p>
+            <div className="mt-6 space-y-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenBuyerAuth();
+                }}
+                className="inline-flex min-h-[44px] w-full items-center justify-center rounded-md bg-[#1F4A3A] px-5 py-2.5 text-sm font-medium text-white hover:bg-[#16362A] cursor-pointer"
+              >
+                Créer un compte ou se connecter
+              </button>
+              <button
+                type="button"
+                onClick={() => setTab('cart')}
+                className="inline-flex min-h-[40px] w-full items-center justify-center text-xs font-medium text-[#525C55] hover:text-[#141916] cursor-pointer"
+              >
+                Revenir au panier
+              </button>
+            </div>
+          </div>
+        ) : null}
+
+        {tab === 'checkout' && canPlaceBuyerOrder ? (
           <form onSubmit={handleCheckoutSubmit} className="flex flex-1 flex-col overflow-hidden">
             <div className="flex-1 overflow-y-auto px-6 py-5 space-y-4">
               <button
@@ -529,9 +603,10 @@ export function CartDrawer({
               </div>
               <button
                 type="submit"
-                className="mt-3 inline-flex min-h-[44px] w-full items-center justify-center rounded-md bg-[#1F4A3A] px-5 py-2.5 text-sm font-medium text-white hover:bg-[#16362A] cursor-pointer"
+                disabled={submitting}
+                className="mt-3 inline-flex min-h-[44px] w-full items-center justify-center rounded-md bg-[#1F4A3A] px-5 py-2.5 text-sm font-medium text-white hover:bg-[#16362A] disabled:opacity-60 cursor-pointer"
               >
-                Enregistrer la demande & générer le chat
+                {submitting ? 'Enregistrement...' : 'Enregistrer la demande & générer le chat'}
               </button>
             </div>
           </form>
@@ -660,7 +735,26 @@ export function CartDrawer({
         {/* Tab: Recent Requests History */}
         {tab === 'orders' ? (
           <div className="flex-1 overflow-y-auto px-6 py-4">
-            {orders.length === 0 ? (
+            {!canPlaceBuyerOrder ? (
+              <div className="py-14 text-center">
+                <p className="font-display text-xl text-[#141916]">
+                  Connectez-vous pour voir vos demandes
+                </p>
+                <p className="mt-2 text-sm text-[#525C55]">
+                  Pour préserver la confidentialité des marchés, chaque acheteur consulte uniquement ses propres demandes.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenBuyerAuth();
+                  }}
+                  className="mt-5 inline-flex min-h-[42px] items-center justify-center rounded-md bg-[#1F4A3A] px-5 py-2 text-sm font-medium text-white hover:bg-[#16362A] cursor-pointer"
+                >
+                  Accéder à mon compte acheteur
+                </button>
+              </div>
+            ) : orders.length === 0 ? (
               <div className="py-16 text-center">
                 <p className="font-display text-xl text-[#141916]">Aucune demande</p>
                 <p className="mt-2 text-sm text-[#525C55]">
@@ -708,6 +802,8 @@ export function CartDrawer({
                           </div>
                         ))}
                       </div>
+
+                      <OrderTrackingPanel order={order} compact />
 
                       <div className="mt-3 flex items-center justify-between pt-2 border-t border-[#EFF2F0]">
                         <span className="text-xs font-semibold tabular-nums text-[#141916]">

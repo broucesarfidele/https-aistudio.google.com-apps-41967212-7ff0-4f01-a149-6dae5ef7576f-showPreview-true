@@ -1,5 +1,10 @@
 import { useState, useEffect } from 'react';
 import { Package } from 'lucide-react';
+import {
+  getCachedMediaUrl,
+  isMediaRef,
+  resolveMediaUrl,
+} from '../utils/mediaStore';
 
 interface ArtisanImageProps {
   src: string;
@@ -17,12 +22,54 @@ export function ArtisanImage({
   className = '',
 }: ArtisanImageProps) {
   const [hasError, setHasError] = useState(false);
+  const [resolvedSrc, setResolvedSrc] = useState<string>(() => {
+    if (!src) return '';
+    if (isMediaRef(src)) return getCachedMediaUrl(src) ?? '';
+    return src;
+  });
 
   useEffect(() => {
     setHasError(false);
+    if (!src) {
+      setResolvedSrc('');
+      return;
+    }
+    if (!isMediaRef(src)) {
+      setResolvedSrc(src);
+      return;
+    }
+    const cached = getCachedMediaUrl(src);
+    if (cached) {
+      setResolvedSrc(cached);
+      return;
+    }
+    let cancelled = false;
+    setResolvedSrc('');
+    void resolveMediaUrl(src).then((url) => {
+      if (cancelled) return;
+      if (url) {
+        setResolvedSrc(url);
+      } else {
+        setHasError(true);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [src]);
 
-  if (!src || hasError) {
+  // Subtle neutral placeholder while resolving a stored media asset
+  if (src && isMediaRef(src) && !resolvedSrc && !hasError) {
+    return (
+      <div
+        className={`bg-[#EFF2F0] ${className}`}
+        role="img"
+        aria-label={alt}
+      />
+    );
+  }
+
+  if (!src || !resolvedSrc || hasError) {
     return (
       <div
         className={`flex flex-col items-center justify-center bg-gradient-to-br from-[#EFF2F0] via-[#E5EAE7] to-[#D8E1DC] p-6 text-center text-[#525C55] ${className}`}
@@ -44,7 +91,7 @@ export function ArtisanImage({
 
   return (
     <img
-      src={src}
+      src={resolvedSrc}
       alt={alt}
       referrerPolicy="no-referrer"
       onError={() => setHasError(true)}

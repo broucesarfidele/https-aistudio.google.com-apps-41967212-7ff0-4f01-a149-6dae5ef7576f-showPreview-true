@@ -1,0 +1,271 @@
+{
+  "entities": {
+    "MarketplaceSettings": {
+      "title": "MarketplaceSettings",
+      "description": "Configuration publique de la vitrine AGRI-D MARKET et contacts WhatsApp centraux.",
+      "type": "object",
+      "properties": {
+        "brandName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "centralWhatsappNumber": { "type": "string", "minLength": 6, "maxLength": 30 },
+        "secondaryWhatsappNumber": { "type": "string", "maxLength": 30 },
+        "contactEmail": { "type": "string", "maxLength": 120 },
+        "teamDisplayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "freeShippingThreshold": { "type": "number" },
+        "currencyCode": { "type": "string", "enum": ["FCFA"] },
+        "footerTagline": { "type": "string", "maxLength": 300 },
+        "heroCover": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["brandName", "centralWhatsappNumber", "teamDisplayName", "freeShippingThreshold", "currencyCode", "heroCover", "updatedAt"]
+    },
+    "SupplierPublic": {
+      "title": "SupplierPublic",
+      "description": "Zone d'approvisionnement anonymisée visible par tous les visiteurs.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "zoneLabel": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "city": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "region": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "specialty": { "type": "string", "enum": ["Céréales", "Tubercules", "Légumes", "Légumineuses", "Huiles & Épices"] },
+        "deliveryDelay": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "summary": { "type": "string", "maxLength": 400 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "zoneLabel", "city", "region", "specialty", "deliveryDelay", "summary", "updatedAt"]
+    },
+    "SupplierPrivate": {
+      "title": "SupplierPrivate",
+      "description": "Coordonnées confidentielles des fournisseurs réservées à l'équipe Pro.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "internalName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "internalPhone": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "internalName", "internalPhone", "updatedAt"]
+    },
+    "ProductPublic": {
+      "title": "ProductPublic",
+      "description": "Fiche produit publique (sans le prix plancher confidentiel).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "supplierId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "ownerUserId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "category": { "type": "string", "enum": ["Céréales", "Tubercules", "Légumes", "Légumineuses", "Huiles & Épices"] },
+        "unitLabel": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "weightKg": { "type": "number" },
+        "price": { "type": "number" },
+        "wholesalePrice": { "type": "number" },
+        "wholesaleMinQty": { "type": "number" },
+        "priceTiers": { "type": "array" },
+        "minOrderQty": { "type": "number" },
+        "stock": { "type": "number" },
+        "imageUrl": { "type": "string", "maxLength": 2000 },
+        "imageAlt": { "type": "string", "maxLength": 240 },
+        "description": { "type": "string", "maxLength": 1500 },
+        "originNote": { "type": "string", "maxLength": 200 },
+        "conservation": { "type": "string", "maxLength": 200 },
+        "variants": { "type": "array" },
+        "tag": { "type": "string", "maxLength": 60 },
+        "approvalStatus": { "type": "string", "enum": ["approuve", "en_attente", "pause"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "supplierId", "title", "category", "unitLabel", "weightKg", "price", "wholesalePrice", "wholesaleMinQty", "priceTiers", "minOrderQty", "stock", "imageUrl", "imageAlt", "description", "originNote", "conservation", "variants", "approvalStatus", "createdAt", "updatedAt"]
+    },
+    "ProductCost": {
+      "title": "ProductCost",
+      "description": "Prix plancher confidentiel visible uniquement par l'équipe Pro et le vendeur soumetteur.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "ownerUserId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "floorPrice": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "floorPrice", "updatedAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Profil persistant d'un acheteur, vendeur ou membre de l'équipe Pro.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "role": { "type": "string", "enum": ["buyer", "seller", "admin"] },
+        "buyerType": { "type": "string", "enum": ["particulier", "commercant", "restaurant"] },
+        "zoneId": { "type": "string", "maxLength": 128 },
+        "teamId": { "type": "string", "maxLength": 128 },
+        "position": { "type": "string", "maxLength": 100 },
+        "inviteId": { "type": "string", "maxLength": 128 },
+        "permissions": { "type": "object" },
+        "isActive": { "type": "boolean" },
+        "emailVerified": { "type": "boolean" },
+        "emailOptIn": { "type": "boolean" },
+        "lastReminderSentAt": { "type": "string", "maxLength": 60 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "email", "phone", "role", "isActive", "emailVerified", "emailOptIn", "createdAt", "updatedAt"]
+    },
+    "TeamGroup": {
+      "title": "TeamGroup",
+      "description": "Équipe ou pôle interne de l'équipe Pro AGRI-D MARKET.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "description": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "createdAt", "updatedAt"]
+    },
+    "TeamInvite": {
+      "title": "TeamInvite",
+      "description": "Invitation pré-autorisée pour un nouveau collaborateur de l'équipe Pro (clé = SHA-256 hex de l'e-mail).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "teamId": { "type": "string", "maxLength": 128 },
+        "position": { "type": "string", "maxLength": 100 },
+        "permissions": { "type": "object" },
+        "isActive": { "type": "boolean" },
+        "invitedBy": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "email", "name", "phone", "isActive", "invitedBy", "createdAt", "updatedAt"]
+    },
+    "OrderRecord": {
+      "title": "OrderRecord",
+      "description": "Demande de commande et négociation WhatsApp centralisée par l'équipe Pro.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "reference": { "type": "string", "minLength": 3, "maxLength": 40 },
+        "customerUserId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["nouvelle", "negociation_whatsapp", "confirmee", "en_livraison", "livree", "annulee"] },
+        "customer": { "type": "object" },
+        "items": { "type": "array" },
+        "weightKgTotal": { "type": "number" },
+        "subtotal": { "type": "number" },
+        "shippingEstimate": { "type": "number" },
+        "estimatedTotal": { "type": "number" },
+        "negotiatedTotal": { "type": "number" },
+        "teamNote": { "type": "string", "maxLength": 1000 },
+        "tracking": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "reference", "customerUserId", "status", "customer", "items", "weightKgTotal", "subtotal", "shippingEstimate", "estimatedTotal", "createdAt", "updatedAt"]
+    },
+    "EmailAutomationConfig": {
+      "title": "EmailAutomationConfig",
+      "description": "Réglages des e-mails automatiques et modèles de rappel.",
+      "type": "object",
+      "properties": {
+        "welcomeEnabled": { "type": "boolean" },
+        "transactionalEnabled": { "type": "boolean" },
+        "reminderEnabled": { "type": "boolean" },
+        "reminderIntervalDays": { "type": "number" },
+        "buyerReminderSubject": { "type": "string", "maxLength": 200 },
+        "buyerReminderMessage": { "type": "string", "maxLength": 2000 },
+        "sellerReminderSubject": { "type": "string", "maxLength": 200 },
+        "sellerReminderMessage": { "type": "string", "maxLength": 2000 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["welcomeEnabled", "transactionalEnabled", "reminderEnabled", "reminderIntervalDays", "buyerReminderSubject", "buyerReminderMessage", "sellerReminderSubject", "sellerReminderMessage", "updatedAt"]
+    },
+    "EmailLog": {
+      "title": "EmailLog",
+      "description": "Journal confidentiel des e-mails préparés ou envoyés.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "type": { "type": "string", "enum": ["welcome_verification", "verification_resend", "password_reset", "order_confirmation", "order_status", "product_status", "auto_reminder", "campaign"] },
+        "recipientEmail": { "type": "string", "maxLength": 160 },
+        "recipientName": { "type": "string", "maxLength": 120 },
+        "subject": { "type": "string", "maxLength": 200 },
+        "status": { "type": "string", "enum": ["envoye", "simule", "erreur"] },
+        "provider": { "type": "string", "enum": ["resend", "smtp", "none"] },
+        "error": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "type", "recipientEmail", "recipientName", "subject", "status", "provider", "createdAt"]
+    },
+    "MediaAsset": {
+      "title": "MediaAsset",
+      "description": "Image compressée hébergée séparément des fiches produits/couverture pour garder les lectures rapides.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "dataUrl": { "type": "string", "minLength": 30, "maxLength": 450000 },
+        "mimeType": { "type": "string", "enum": ["image/jpeg", "image/webp", "image/png"] },
+        "sizeBytes": { "type": "number" },
+        "ownerUserId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "dataUrl", "mimeType", "sizeBytes", "ownerUserId", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/settings/{docId}": {
+      "schema": { "$ref": "#/entities/MarketplaceSettings" },
+      "description": "Document unique 'marketplace' contenant les paramètres publics de la boutique."
+    },
+    "/suppliersPublic/{supplierId}": {
+      "schema": { "$ref": "#/entities/SupplierPublic" },
+      "description": "Zones d'approvisionnement publiques et anonymisées."
+    },
+    "/suppliersPrivate/{supplierId}": {
+      "schema": { "$ref": "#/entities/SupplierPrivate" },
+      "description": "Coordonnées confidentielles des fournisseurs (équipe Pro uniquement)."
+    },
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/ProductPublic" },
+      "description": "Catalogue produits public et propositions vendeurs."
+    },
+    "/productCosts/{productId}": {
+      "schema": { "$ref": "#/entities/ProductCost" },
+      "description": "Prix plancher confidentiels séparés des fiches produits publiques."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Tous les comptes persistants (acheteurs, vendeurs, équipe Pro)."
+    },
+    "/teams/{teamId}": {
+      "schema": { "$ref": "#/entities/TeamGroup" },
+      "description": "Équipes et pôles internes (équipe Pro uniquement)."
+    },
+    "/teamInvites/{inviteId}": {
+      "schema": { "$ref": "#/entities/TeamInvite" },
+      "description": "Pré-autorisations de collaborateurs Pro par e-mail haché."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/OrderRecord" },
+      "description": "Commandes acheteurs et file de négociation WhatsApp."
+    },
+    "/emailAutomation/{docId}": {
+      "schema": { "$ref": "#/entities/EmailAutomationConfig" },
+      "description": "Document unique 'config' pour les paramètres d'automatisation e-mail."
+    },
+    "/emailLogs/{logId}": {
+      "schema": { "$ref": "#/entities/EmailLog" },
+      "description": "Historique des e-mails préparés/envoyés (équipe Pro uniquement)."
+    },
+    "/media/{mediaId}": {
+      "schema": { "$ref": "#/entities/MediaAsset" },
+      "description": "Images compressées et optimisées référencées par 'media:<id>'."
+    }
+  }
+}

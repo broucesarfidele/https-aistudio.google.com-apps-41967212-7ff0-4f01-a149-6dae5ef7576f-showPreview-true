@@ -5,14 +5,16 @@ import { PRODUCT_CATEGORIES } from '../data/seedData';
 
 interface SellerShopModalProps {
   isOpen: boolean;
+  editingSupplier?: SupplierZone | null;
   onClose: () => void;
-  onCreateSupplier: (data: Omit<SupplierZone, 'id'>) => void;
+  onSaveSupplier: (data: Omit<SupplierZone, 'id'>, existingId?: string) => void;
 }
 
 export function SellerShopModal({
   isOpen,
+  editingSupplier = null,
   onClose,
-  onCreateSupplier,
+  onSaveSupplier,
 }: SellerShopModalProps) {
   const [zoneLabel, setZoneLabel] = useState('');
   const [city, setCity] = useState('');
@@ -25,34 +27,48 @@ export function SellerShopModal({
 
   useEffect(() => {
     if (isOpen) {
-      setZoneLabel('');
-      setCity('');
-      setRegion('');
-      setSpecialty('Céréales');
-      setDeliveryDelay('24 h – 48 h');
-      setSummary('');
-      setInternalName('');
-      setInternalPhone('');
+      if (editingSupplier) {
+        setZoneLabel(editingSupplier.zoneLabel);
+        setCity(editingSupplier.city);
+        setRegion(editingSupplier.region);
+        setSpecialty(editingSupplier.specialty);
+        setDeliveryDelay(editingSupplier.deliveryDelay);
+        setSummary(editingSupplier.summary);
+        setInternalName(editingSupplier.internalName);
+        setInternalPhone(editingSupplier.internalPhone);
+      } else {
+        setZoneLabel('');
+        setCity('');
+        setRegion('');
+        setSpecialty('Céréales');
+        setDeliveryDelay('24 h – 48 h');
+        setSummary('');
+        setInternalName('');
+        setInternalPhone('');
+      }
     }
-  }, [isOpen]);
+  }, [isOpen, editingSupplier]);
 
   if (!isOpen) return null;
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (!zoneLabel.trim() || !city.trim() || !internalName.trim()) return;
-    onCreateSupplier({
-      zoneLabel: zoneLabel.trim(),
-      city: city.trim(),
-      region: region.trim() || 'Intérieur',
-      specialty,
-      deliveryDelay: deliveryDelay.trim() || '24 h – 48 h',
-      summary:
-        summary.trim() ||
-        'Bassin vivrier vérifié fournissant des produits triés en sacs et cagettes.',
-      internalName: internalName.trim(),
-      internalPhone: internalPhone.trim(),
-    });
+    onSaveSupplier(
+      {
+        zoneLabel: zoneLabel.trim(),
+        city: city.trim(),
+        region: region.trim() || 'Intérieur',
+        specialty,
+        deliveryDelay: deliveryDelay.trim() || '24 h – 48 h',
+        summary:
+          summary.trim() ||
+          'Bassin vivrier vérifié fournissant des produits triés en sacs et cagettes.',
+        internalName: internalName.trim(),
+        internalPhone: internalPhone.trim(),
+      },
+      editingSupplier?.id
+    );
     onClose();
   };
 
@@ -73,7 +89,7 @@ export function SellerShopModal({
             id="seller-zone-modal-title"
             className="font-display text-xl font-normal text-[#141916]"
           >
-            Ajouter une zone fournisseur
+            {editingSupplier ? 'Modifier la zone fournisseur' : 'Ajouter une zone fournisseur'}
           </h2>
           <button
             type="button"

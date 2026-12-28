@@ -1,11 +1,14 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   ArrowLeft,
   CheckCircle2,
+  Download,
   Eye,
   EyeOff,
   Image as ImageIcon,
   LayoutDashboard,
+  LogOut,
+  Mail,
   MessageCircle,
   Package,
   Pencil,
@@ -14,9 +17,14 @@ import {
   Settings,
   ShoppingBag,
   Trash2,
+  Truck,
+  UserCog,
+  Users,
 } from 'lucide-react';
 import type {
+  AdminStats,
   ApprovalStatus,
+  AuthUser,
   HeroCoverConfig,
   MarketplaceSettings,
   Order,
@@ -24,18 +32,19 @@ import type {
   Product,
   ProductCategory,
   SupplierZone,
+  TeamGroup,
+  TeamPermissions,
 } from '../types/marketplace';
-import { AGRID_PHOTO_OPTIONS, PRODUCT_CATEGORIES } from '../data/seedData';
+import { hasTeamPermission, isOwnerUser } from '../utils/api';
+import { PRODUCT_CATEGORIES } from '../data/seedData';
 import {
   ORDER_STATUS_META,
-  createId,
   formatDateFr,
   formatFcfa,
   formatWeight,
   normalizePriceTiers,
 } from '../utils/format';
 import {
-  buildSellerSubmissionUrl,
   buildTeamBuyerFollowUpUrl,
   buildWhatsappUrl,
   formatPhoneDisplay,
@@ -45,17 +54,27 @@ import { ArtisanImage } from './ArtisanImage';
 import { HeroCoverEditor } from './HeroCoverEditor';
 import { SellerProductModal } from './SellerProductModal';
 import { SellerShopModal } from './SellerShopModal';
+import { TeamManagementPanel } from './TeamManagementPanel';
+import { EmailAutomationPanel } from './EmailAutomationPanel';
+import { AdminUsersPanel } from './AdminUsersPanel';
+import { AdminOrderEditModal } from './AdminOrderEditModal';
+import { AdminOrderTrackingForm } from './AdminOrderTrackingForm';
 
-type ProRoleMode = 'team' | 'supplier';
-type TeamTab = 'overview' | 'orders' | 'products' | 'cover' | 'settings';
+export type TeamTab = 'overview' | 'orders' | 'products' | 'cover' | 'users' | 'team' | 'emails' | 'settings';
 
 interface SellerDashboardProps {
+  initialTab?: TeamTab;
+  tabRequestKey?: number;
+  currentUser: AuthUser;
   settings: MarketplaceSettings;
   suppliers: SupplierZone[];
   products: Product[];
   orders: Order[];
+  teams: TeamGroup[];
+  teamMembers: AuthUser[];
+  stats: AdminStats | null;
   onUpdateSettings: (next: MarketplaceSettings) => void;
-  onSaveProduct: (data: Omit<Product, 'id' | 'createdAt'>, existingId?: string) => void;
+  onSaveProduct: (data: Omit<Product, 'id' | 'createdAt'>, existingId?: string) => Promise<void> | void;
   onDeleteProduct: (productId: string) => void;
   onSetApprovalStatus: (productId: string, status: ApprovalStatus) => void;
   onAdjustProductStock: (productId: string, delta: number) => void;
@@ -63,35 +82,143 @@ interface SellerDashboardProps {
     orderId: string,
     patch: { status?: OrderStatus; negotiatedTotal?: number; teamNote?: string }
   ) => void;
-  onCreateSupplier: (data: Omit<SupplierZone, 'id'>) => void;
+  onUpdateOrderFull: (
+    orderId: string,
+    payload: {
+      reference: string;
+      status: OrderStatus;
+      customer: Order['customer'];
+      items: Order['items'];
+      shippingEstimate: number;
+      negotiatedTotal: number | null;
+      teamNote: string;
+    }
+  ) => Promise<void>;
+  onUpdateOrderTracking: (
+    orderId: string,
+    payload: {
+      status?: OrderStatus;
+      currentLocation?: string;
+      estimatedDelivery?: string;
+      carrierName?: string;
+      carrierPhone?: string;
+      eventLabel?: string;
+      eventLocation?: string;
+      eventNote?: string;
+    }
+  ) => Promise<void>;
+  onDeleteOrder: (orderId: string) => Promise<void>;
+  onSaveSupplier: (data: Omit<SupplierZone, 'id'>, existingId?: string) => void;
+  onDeleteSupplier: (supplierId: string) => Promise<void>;
+  onCreateTeam: (payload: { name: string; description?: string }) => Promise<void>;
+  onUpdateTeam: (id: string, payload: { name: string; description?: string }) => Promise<void>;
+  onDeleteTeam: (id: string) => Promise<void>;
+  onCreateTeamMember: (payload: {
+    name: string;
+    email: string;
+    phone: string;
+    teamId?: string;
+    position?: string;
+    permissions?: TeamPermissions;
+    password: string;
+  }) => Promise<void>;
+  onUpdateTeamMember: (
+    id: string,
+    payload: {
+      name?: string;
+      email?: string;
+      phone?: string;
+      teamId?: string;
+      position?: string;
+      permissions?: TeamPermissions;
+      isActive?: boolean;
+      newPassword?: string;
+    }
+  ) => Promise<void>;
+  onDeleteTeamMember: (id: string) => Promise<void>;
+  onRefreshAdmin: () => void;
+  onExportData: () => Promise<void>;
+  onResetCatalog: () => Promise<void>;
+  onToast: (message: string) => void;
+  onLogout: () => void;
   onBackToStorefront: () => void;
 }
 
 export function SellerDashboard({
+  initialTab = 'overview',
+  tabRequestKey = 0,
+  currentUser,
   settings,
   suppliers,
   products,
   orders,
+  teams,
+  teamMembers,
+  stats,
   onUpdateSettings,
   onSaveProduct,
   onDeleteProduct,
   onSetApprovalStatus,
   onAdjustProductStock,
   onUpdateOrder,
-  onCreateSupplier,
+  onUpdateOrderFull,
+  onUpdateOrderTracking,
+  onDeleteOrder,
+  onSaveSupplier,
+  onDeleteSupplier,
+  onCreateTeam,
+  onUpdateTeam,
+  onDeleteTeam,
+  onCreateTeamMember,
+  onUpdateTeamMember,
+  onDeleteTeamMember,
+  onRefreshAdmin,
+  onExportData,
+  onResetCatalog,
+  onToast,
+  onLogout,
   onBackToStorefront,
 }: SellerDashboardProps) {
-  const [roleMode, setRoleMode] = useState<ProRoleMode>('team');
-  const [tab, setTab] = useState<TeamTab>('overview');
+  const owner = isOwnerUser(currentUser);
+  const canProducts = hasTeamPermission(currentUser, 'products');
+  const canOrders = hasTeamPermission(currentUser, 'orders');
+  const canCover = hasTeamPermission(currentUser, 'cover');
+  const canUsers = hasTeamPermission(currentUser, 'users');
+  const canEmails = hasTeamPermission(currentUser, 'emails');
+  const canCosts = hasTeamPermission(currentUser, 'costs');
+
+  const isTabAllowed = (t: TeamTab): boolean => {
+    if (t === 'overview') return true;
+    if (t === 'orders') return canOrders;
+    if (t === 'products') return canProducts;
+    if (t === 'cover') return canCover;
+    if (t === 'users') return canUsers;
+    if (t === 'emails') return canEmails;
+    return owner; // 'team' & 'settings' are Owner-only
+  };
+
+  const [tab, setTab] = useState<TeamTab>(isTabAllowed(initialTab) ? initialTab : 'overview');
+
+  useEffect(() => {
+    setTab(isTabAllowed(initialTab) ? initialTab : 'overview');
+  }, [initialTab, tabRequestKey, owner, canOrders, canProducts, canCover, canUsers, canEmails]);
   const [productSearch, setProductSearch] = useState('');
   const [orderFilter, setOrderFilter] = useState<'all' | OrderStatus>('all');
   const [productModalOpen, setProductModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [zoneModalOpen, setZoneModalOpen] = useState(false);
+  const [editingSupplier, setEditingSupplier] = useState<SupplierZone | null>(null);
+  const [editingOrder, setEditingOrder] = useState<Order | null>(null);
+  const [confirmDeleteOrderId, setConfirmDeleteOrderId] = useState<string | null>(null);
+  const [confirmDeleteZoneId, setConfirmDeleteZoneId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
 
   // Team settings draft
+  const [brandNameDraft, setBrandNameDraft] = useState(settings.brandName);
+  const [footerTaglineDraft, setFooterTaglineDraft] = useState(
+    settings.footerTagline ?? ''
+  );
   const [waDraft, setWaDraft] = useState(settings.centralWhatsappNumber);
   const [waSecondaryDraft, setWaSecondaryDraft] = useState(
     settings.secondaryWhatsappNumber
@@ -101,23 +228,6 @@ export function SellerDashboard({
   const [freeThresholdDraft, setFreeThresholdDraft] = useState(
     String(settings.freeShippingThreshold)
   );
-
-  // Supplier lot submission state
-  const [supName, setSupName] = useState('');
-  const [supPhone, setSupPhone] = useState('');
-  const [supZoneId, setSupZoneId] = useState(suppliers[0]?.id ?? '');
-  const [supTitle, setSupTitle] = useState('');
-  const [supCategory, setSupCategory] = useState<ProductCategory>('Céréales');
-  const [supUnit, setSupUnit] = useState('Sac 50 kg');
-  const [supWeight, setSupWeight] = useState('50');
-  const [supStock, setSupStock] = useState('20');
-  const [supFloorPrice, setSupFloorPrice] = useState('');
-  const [supDesc, setSupDesc] = useState('');
-  const [submittedLotUrls, setSubmittedLotUrls] = useState<{
-    primary: string;
-    secondary: string | null;
-    productTitle: string;
-  } | null>(null);
 
   const supplierMap = useMemo(() => {
     const map = new Map<string, SupplierZone>();
@@ -194,6 +304,8 @@ export function SellerDashboard({
     const cleanedSecondary = sanitizeWhatsappNumber(waSecondaryDraft);
     onUpdateSettings({
       ...settings,
+      brandName: brandNameDraft.trim() || settings.brandName,
+      footerTagline: footerTaglineDraft.trim(),
       centralWhatsappNumber: cleaned || settings.centralWhatsappNumber,
       secondaryWhatsappNumber: cleanedSecondary,
       contactEmail: emailDraft.trim(),
@@ -203,70 +315,7 @@ export function SellerDashboard({
     });
   };
 
-  const handleSubmitSupplierLot = (e: FormEvent) => {
-    e.preventDefault();
-    const floor = Number(supFloorPrice);
-    const qty = parseInt(supStock, 10) || 1;
-    const weight = Number(supWeight.replace(',', '.')) || 1;
-    if (!supTitle.trim() || !supName.trim() || !supPhone.trim() || floor <= 0) return;
-
-    const chosenZone = supplierMap.get(supZoneId) ?? suppliers[0];
-    const matchedPhoto =
-      AGRID_PHOTO_OPTIONS.find((opt) => opt.category === supCategory)?.url ??
-      AGRID_PHOTO_OPTIONS[0].url;
-
-    // Add as pending approval so AGRI-D team controls pricing & publication
-    onSaveProduct({
-      supplierId: chosenZone.id,
-      title: supTitle.trim(),
-      category: supCategory,
-      unitLabel: supUnit.trim() || 'Sac 25 kg',
-      weightKg: weight,
-      price: Math.round(floor * 1.22), // Indicative starting margin before team review
-      wholesalePrice: Math.round(floor * 1.12),
-      wholesaleMinQty: 5,
-      priceTiers: [
-        { id: createId('tier'), label: 'Détail', minQty: 1, price: Math.round(floor * 1.22) },
-        { id: createId('tier'), label: 'Gros', minQty: 5, price: Math.round(floor * 1.12) },
-      ],
-      floorPrice: Math.round(floor),
-      minOrderQty: 1,
-      stock: qty,
-      imageUrl: matchedPhoto,
-      imageAlt: supTitle.trim(),
-      description:
-        supDesc.trim() ||
-        `Lot soumis par un fournisseur vérifié (${chosenZone.city}). En attente de validation et fixation du prix final par l’équipe AGRI-D MARKET.`,
-      originNote: chosenZone.zoneLabel,
-      conservation: 'À confirmer lors de la validation qualité',
-      variants: [supUnit.trim() || 'Standard'],
-      approvalStatus: 'en_attente',
-    });
-
-    const lotPayload = {
-      supplierName: supName.trim(),
-      supplierPhone: supPhone.trim(),
-      zone: chosenZone.zoneLabel,
-      productTitle: supTitle.trim(),
-      unitLabel: supUnit.trim() || 'Sac',
-      quantity: qty,
-      floorPrice: floor,
-    };
-    const waUrl = buildSellerSubmissionUrl(settings.centralWhatsappNumber, lotPayload);
-    const waSecondaryUrl = settings.secondaryWhatsappNumber
-      ? buildSellerSubmissionUrl(settings.secondaryWhatsappNumber, lotPayload)
-      : null;
-    setSubmittedLotUrls({
-      primary: waUrl,
-      secondary: waSecondaryUrl,
-      productTitle: supTitle.trim(),
-    });
-    setSupTitle('');
-    setSupFloorPrice('');
-    setSupDesc('');
-  };
-
-  const navItems: { id: TeamTab; label: string; icon: typeof LayoutDashboard }[] = [
+  const allNavItems: { id: TeamTab; label: string; icon: typeof LayoutDashboard }[] = [
     { id: 'overview', label: 'Vue d’ensemble', icon: LayoutDashboard },
     {
       id: 'orders',
@@ -279,8 +328,16 @@ export function SellerDashboard({
       icon: Package,
     },
     { id: 'cover', label: 'Couverture du site', icon: ImageIcon },
-    { id: 'settings', label: 'WhatsApp & Zones', icon: Settings },
+    {
+      id: 'users',
+      label: `Utilisateurs (${(stats?.buyerCount ?? 0) + (stats?.sellerCount ?? 0)})`,
+      icon: UserCog,
+    },
+    { id: 'team', label: `Nos équipes (${teams.length})`, icon: Users },
+    { id: 'emails', label: 'E-mails & Relances', icon: Mail },
+    { id: 'settings', label: 'Site, WhatsApp & Zones', icon: Settings },
   ];
+  const navItems = allNavItems.filter((item) => isTabAllowed(item.id));
 
   const handleSaveHeroCover = (heroCover: HeroCoverConfig) => {
     onUpdateSettings({
@@ -292,7 +349,7 @@ export function SellerDashboard({
   return (
     <div className="min-h-[calc(100vh-4rem)] bg-[#F8F9F8]">
       <div className="mx-auto max-w-[1280px] px-4 py-8 sm:px-6 lg:px-8">
-        {/* Header + Role Perspective Switch */}
+        {/* Admin Header */}
         <div className="flex flex-col gap-4 border-b border-[#E2E5E2] pb-6 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <button
@@ -304,58 +361,26 @@ export function SellerDashboard({
               <span>Retour au marché</span>
             </button>
             <h1 className="mt-2 font-display text-3xl font-normal tracking-[-0.01em] text-[#141916]">
-              {roleMode === 'team' ? 'Desk Équipe AGRI-D' : 'Dépôt Vendeur'}
+              Desk Équipe AGRI-D
             </h1>
             <p className="mt-1 text-xs text-[#525C55]">
-              {roleMode === 'team'
-                ? `WhatsApp : ${formatPhoneDisplay(settings.centralWhatsappNumber)}${
-                    settings.secondaryWhatsappNumber
-                      ? ` / ${formatPhoneDisplay(settings.secondaryWhatsappNumber)}`
-                      : ''
-                  }${settings.contactEmail ? ` · ${settings.contactEmail}` : ''}`
-                : 'Soumettez vos lots vivriers à l’équipe AGRI-D MARKET pour validation et mise en vente.'}
+              Connecté : {currentUser.name} ({currentUser.email}) ·{' '}
+              <span className="font-medium text-[#1F4A3A]">
+                {owner ? 'Propriétaire (accès complet)' : 'Collaborateur (accès limité)'}
+              </span>
+              {owner ? (
+                <>
+                  {' '}· WhatsApp : {formatPhoneDisplay(settings.centralWhatsappNumber)}
+                  {settings.secondaryWhatsappNumber
+                    ? ` / ${formatPhoneDisplay(settings.secondaryWhatsappNumber)}`
+                    : ''}
+                </>
+              ) : null}
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
-            {/* Segmented Mode Switch */}
-            <div
-              role="tablist"
-              aria-label="Choisir l'espace professionnel"
-              className="flex rounded-md bg-[#EFF2F0] p-1"
-            >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={roleMode === 'team'}
-                onClick={() => setRoleMode('team')}
-                className={`min-h-[36px] rounded px-3.5 py-1.5 text-xs font-medium whitespace-nowrap cursor-pointer ${
-                  roleMode === 'team'
-                    ? 'bg-white text-[#141916] shadow-xs'
-                    : 'text-[#525C55] hover:text-[#141916]'
-                }`}
-              >
-                Desk Équipe
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={roleMode === 'supplier'}
-                onClick={() => {
-                  setRoleMode('supplier');
-                  setSubmittedLotUrls(null);
-                }}
-                className={`min-h-[36px] rounded px-3.5 py-1.5 text-xs font-medium whitespace-nowrap cursor-pointer ${
-                  roleMode === 'supplier'
-                    ? 'bg-white text-[#141916] shadow-xs'
-                    : 'text-[#525C55] hover:text-[#141916]'
-                }`}
-              >
-                Dépôt Vendeur
-              </button>
-            </div>
-
-            {roleMode === 'team' ? (
+          <div className="flex flex-wrap items-center gap-2.5">
+            {canProducts ? (
               <button
                 type="button"
                 onClick={() => {
@@ -368,12 +393,19 @@ export function SellerDashboard({
                 <span>Nouveau produit</span>
               </button>
             ) : null}
+            <button
+              type="button"
+              onClick={onLogout}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-md border border-[#E2E5E2] bg-white px-4 py-2 text-xs font-medium text-[#141916] hover:bg-[#EFF2F0] whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Déconnexion</span>
+            </button>
           </div>
         </div>
 
-        {/* MODE 1: TEAM NEGOTIATION DESK */}
-        {roleMode === 'team' ? (
-          <div className="mt-6 grid gap-8 lg:grid-cols-12">
+        {/* TEAM NEGOTIATION DESK (Admin only) */}
+        <div className="mt-6 grid gap-8 lg:grid-cols-12">
             <aside className="lg:col-span-3">
               <nav
                 aria-label="Navigation desk équipe"
@@ -405,115 +437,237 @@ export function SellerDashboard({
               {/* Overview */}
               {tab === 'overview' ? (
                 <div className="space-y-8">
-                  <div className="grid grid-cols-2 divide-y divide-[#E2E5E2] rounded-lg border border-[#E2E5E2] bg-white sm:grid-cols-4 sm:divide-y-0 sm:divide-x">
-                    <div className="p-5">
-                      <p className="text-xs text-[#6E7871]">Volume négocié</p>
-                      <p className="mt-2 font-mono text-xl font-medium tabular-nums text-[#141916]">
-                        {formatFcfa(metrics.revenue)}
-                      </p>
-                      <p className="mt-1 text-xs text-[#525C55]">Hors annulées</p>
+                  {owner && products.length === 0 ? (
+                    <div className="flex flex-col gap-3 rounded-lg border border-[#C8D8D0] bg-[#EBF1EE] p-5 sm:flex-row sm:items-center sm:justify-between">
+                      <div>
+                        <h2 className="text-sm font-semibold text-[#1F4A3A]">
+                          Base de données connectée — Catalogue initial prêt à enregistrer
+                        </h2>
+                        <p className="mt-1 text-xs leading-relaxed text-[#525C55]">
+                          Votre base permanente Firestore est vide pour le moment. Enregistrez les paramètres, zones fournisseurs, équipes et produits de départ en un clic pour commencer à tout modifier.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={onResetCatalog}
+                        className="inline-flex min-h-[40px] shrink-0 items-center justify-center rounded-md bg-[#1F4A3A] px-4 py-2 text-xs font-medium text-white hover:bg-[#16362A] whitespace-nowrap cursor-pointer"
+                      >
+                        Initialiser le catalogue
+                      </button>
                     </div>
-                    <div className="p-5">
-                      <p className="text-xs text-[#6E7871]">Négociations ouvertes</p>
-                      <p className="mt-2 font-mono text-xl font-medium tabular-nums text-[#141916]">
-                        {metrics.inNegotiation}
-                      </p>
-                      <p className="mt-1 text-xs text-[#525C55]">À clôturer sur WhatsApp</p>
-                    </div>
-                    <div className="p-5">
-                      <p className="text-xs text-[#6E7871]">Marge brute estimée</p>
-                      <p className="mt-2 font-mono text-xl font-medium tabular-nums text-[#1F4A3A]">
-                        {formatFcfa(metrics.grossMargin)}
-                      </p>
-                      <p className="mt-1 text-xs text-[#525C55]">Client vs plancher</p>
-                    </div>
-                    <div className="p-5">
-                      <p className="text-xs text-[#6E7871]">Lots vendeurs</p>
-                      <p className="mt-2 font-mono text-xl font-medium tabular-nums text-[#141916]">
-                        {metrics.approvedProducts}
-                      </p>
-                      <p className="mt-1 text-xs text-[#525C55]">
-                        {metrics.pendingProducts} en attente
-                      </p>
-                    </div>
-                  </div>
+                  ) : null}
 
-                  <div className="rounded-lg border border-[#E2E5E2] bg-white p-6">
-                    <div className="flex items-baseline justify-between gap-4">
-                      <h2 className="text-base font-semibold text-[#141916]">
-                        Demande par catégorie vivrière
-                      </h2>
-                      <span className="text-xs text-[#6E7871] tabular-nums">
-                        Total : {formatFcfa(metrics.revenue)}
-                      </span>
-                    </div>
-                    <div className="mt-6 space-y-4">
-                      {revenueByCategory.map((row) => (
-                        <div
-                          key={row.category}
-                          className="grid grid-cols-12 items-center gap-3 text-sm"
-                        >
-                          <span className="col-span-4 sm:col-span-3 text-xs font-medium text-[#525C55]">
-                            {row.category}
-                          </span>
-                          <div className="col-span-5 sm:col-span-7 h-3 overflow-hidden rounded-sm bg-[#EFF2F0]">
-                            <div
-                              className="h-full bg-[#1F4A3A] transition-all duration-300"
-                              style={{
-                                width: `${row.revenue > 0 ? Math.max(row.percent, 4) : 0}%`,
-                              }}
-                            />
+                  {canOrders || canProducts || canCosts ? (
+                    <div className="grid grid-cols-2 divide-y divide-[#E2E5E2] rounded-lg border border-[#E2E5E2] bg-white sm:grid-cols-4 sm:divide-y-0 sm:divide-x">
+                      {canOrders ? (
+                        <>
+                          <div className="p-5">
+                            <p className="text-xs text-[#6E7871]">Volume négocié</p>
+                            <p className="mt-2 font-mono text-xl font-medium tabular-nums text-[#141916]">
+                              {formatFcfa(metrics.revenue)}
+                            </p>
+                            <p className="mt-1 text-xs text-[#525C55]">Hors annulées</p>
                           </div>
-                          <span className="col-span-3 sm:col-span-2 text-right font-mono text-xs tabular-nums text-[#141916]">
-                            {formatFcfa(row.revenue)}
-                          </span>
+                          <div className="p-5">
+                            <p className="text-xs text-[#6E7871]">Négociations ouvertes</p>
+                            <p className="mt-2 font-mono text-xl font-medium tabular-nums text-[#141916]">
+                              {metrics.inNegotiation}
+                            </p>
+                            <p className="mt-1 text-xs text-[#525C55]">À clôturer sur WhatsApp</p>
+                          </div>
+                        </>
+                      ) : null}
+                      {canCosts ? (
+                        <div className="p-5">
+                          <p className="text-xs text-[#6E7871]">Marge brute estimée</p>
+                          <p className="mt-2 font-mono text-xl font-medium tabular-nums text-[#1F4A3A]">
+                            {formatFcfa(metrics.grossMargin)}
+                          </p>
+                          <p className="mt-1 text-xs text-[#525C55]">Client vs plancher</p>
                         </div>
-                      ))}
+                      ) : null}
+                      {canProducts ? (
+                        <div className="p-5">
+                          <p className="text-xs text-[#6E7871]">Lots vendeurs</p>
+                          <p className="mt-2 font-mono text-xl font-medium tabular-nums text-[#141916]">
+                            {metrics.approvedProducts}
+                          </p>
+                          <p className="mt-1 text-xs text-[#525C55]">
+                            {metrics.pendingProducts} en attente
+                          </p>
+                        </div>
+                      ) : null}
                     </div>
-                  </div>
-
-                  <div className="rounded-lg border border-[#E2E5E2] bg-white p-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                    <div>
+                  ) : (
+                    <div className="rounded-lg border border-[#E2E5E2] bg-white p-6">
                       <h2 className="text-base font-semibold text-[#141916]">
-                        Monopole de négociation WhatsApp
+                        Bienvenue dans votre espace collaborateur
                       </h2>
                       <p className="mt-1 text-xs leading-relaxed text-[#525C55]">
-                        Toutes les demandes clients et offres vendeurs convergent vers{' '}
-                        <span className="font-mono font-medium text-[#141916]">
-                          {formatPhoneDisplay(settings.centralWhatsappNumber)}
-                        </span>
-                        {settings.secondaryWhatsappNumber ? (
-                          <>
-                            {' / '}
-                            <span className="font-mono font-medium text-[#141916]">
-                              {formatPhoneDisplay(settings.secondaryWhatsappNumber)}
-                            </span>
-                          </>
-                        ) : null}
-                        {settings.contactEmail ? (
-                          <>
-                            {' · '}
-                            <span className="font-medium text-[#141916]">
-                              {settings.contactEmail}
-                            </span>
-                          </>
-                        ) : null}
-                        . Les coordonnées fournisseurs ne sont jamais affichées côté acheteur.
+                        Utilisez le menu de gauche pour accéder uniquement aux modules autorisés par le Propriétaire. Si vous avez besoin d’un accès supplémentaire, demandez-le lui.
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setTab('settings')}
-                      className="inline-flex min-h-[40px] items-center justify-center rounded-md border border-[#E2E5E2] bg-white px-4 py-2 text-xs font-medium text-[#141916] hover:bg-[#EFF2F0] whitespace-nowrap shrink-0 cursor-pointer"
-                    >
-                      Modifier les contacts
-                    </button>
-                  </div>
+                  )}
+
+                  {canProducts ? (
+                    <div className="rounded-lg border border-[#C8D8D0] bg-[#EBF1EE] p-5 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                      <div>
+                        <h2 className="text-base font-semibold text-[#1F4A3A]">
+                          Catalogue produits ({products.length})
+                        </h2>
+                        <p className="mt-1 text-xs leading-relaxed text-[#525C55]">
+                          Modifiez rapidement les prix, paliers dégressifs, stocks, descriptions et photos de tous les articles, ou ajoutez un nouveau produit.
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setTab('products')}
+                          className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-md bg-[#1F4A3A] px-4 py-2 text-xs font-medium text-white hover:bg-[#16362A] whitespace-nowrap cursor-pointer"
+                        >
+                          <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Modifier les produits</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingProduct(null);
+                            setProductModalOpen(true);
+                          }}
+                          className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-md border border-[#1F4A3A]/30 bg-white px-4 py-2 text-xs font-medium text-[#1F4A3A] hover:bg-[#F8F9F8] whitespace-nowrap cursor-pointer"
+                        >
+                          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Nouveau</span>
+                        </button>
+                      </div>
+                    </div>
+                  ) : null}
+
+                  {canOrders ? (
+                    <div className="rounded-lg border border-[#E2E5E2] bg-white p-6">
+                      <div className="flex items-baseline justify-between gap-4">
+                        <h2 className="text-base font-semibold text-[#141916]">
+                          Demande par catégorie vivrière
+                        </h2>
+                        <span className="text-xs text-[#6E7871] tabular-nums">
+                          Total : {formatFcfa(metrics.revenue)}
+                        </span>
+                      </div>
+                      <div className="mt-6 space-y-4">
+                        {revenueByCategory.map((row) => (
+                          <div
+                            key={row.category}
+                            className="grid grid-cols-12 items-center gap-3 text-sm"
+                          >
+                            <span className="col-span-4 sm:col-span-3 text-xs font-medium text-[#525C55]">
+                              {row.category}
+                            </span>
+                            <div className="col-span-5 sm:col-span-7 h-3 overflow-hidden rounded-sm bg-[#EFF2F0]">
+                              <div
+                                className="h-full bg-[#1F4A3A] transition-all duration-300"
+                                style={{
+                                  width: `${row.revenue > 0 ? Math.max(row.percent, 4) : 0}%`,
+                                }}
+                              />
+                            </div>
+                            <span className="col-span-3 sm:col-span-2 text-right font-mono text-xs tabular-nums text-[#141916]">
+                              {formatFcfa(row.revenue)}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
+
+                  {owner ? (
+                    <div className="rounded-lg border border-[#E2E5E2] bg-white p-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                      <div>
+                        <h2 className="text-base font-semibold text-[#141916]">
+                          Monopole de négociation WhatsApp
+                        </h2>
+                        <p className="mt-1 text-xs leading-relaxed text-[#525C55]">
+                          Toutes les demandes clients et offres vendeurs convergent vers{' '}
+                          <span className="font-mono font-medium text-[#141916]">
+                            {formatPhoneDisplay(settings.centralWhatsappNumber)}
+                          </span>
+                          {settings.secondaryWhatsappNumber ? (
+                            <>
+                              {' / '}
+                              <span className="font-mono font-medium text-[#141916]">
+                                {formatPhoneDisplay(settings.secondaryWhatsappNumber)}
+                              </span>
+                            </>
+                          ) : null}
+                          {settings.contactEmail ? (
+                            <>
+                              {' · '}
+                              <span className="font-medium text-[#141916]">
+                                {settings.contactEmail}
+                              </span>
+                            </>
+                          ) : null}
+                          . Les coordonnées fournisseurs ne sont jamais affichées côté acheteur.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setTab('settings')}
+                        className="inline-flex min-h-[40px] items-center justify-center rounded-md border border-[#E2E5E2] bg-white px-4 py-2 text-xs font-medium text-[#141916] hover:bg-[#EFF2F0] whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        Modifier les contacts
+                      </button>
+                    </div>
+                  ) : null}
+
+                  {canUsers ? (
+                    <div className="rounded-lg border border-[#E2E5E2] bg-white p-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                      <div>
+                        <h2 className="text-base font-semibold text-[#141916]">
+                          Comptes utilisateurs (acheteurs & vendeurs)
+                        </h2>
+                        <p className="mt-1 text-xs leading-relaxed text-[#525C55]">
+                          {stats?.buyerCount ?? 0} acheteur{(stats?.buyerCount ?? 0) > 1 ? 's' : ''} · {stats?.sellerCount ?? 0} vendeur{(stats?.sellerCount ?? 0) > 1 ? 's' : ''}.{' '}
+                          {owner
+                            ? 'Créez, modifiez, suspendez ou supprimez définitivement un compte utilisateur depuis cet espace.'
+                            : 'Consultez, modifiez ou suspendez les comptes utilisateurs (la suppression définitive reste réservée au Propriétaire).'}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setTab('users')}
+                        className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-md border border-[#E2E5E2] bg-white px-4 py-2 text-xs font-medium text-[#141916] hover:bg-[#EFF2F0] whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        <UserCog className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>{owner ? 'Gérer / supprimer des comptes' : 'Gérer les comptes'}</span>
+                      </button>
+                    </div>
+                  ) : null}
+
+                  {owner ? (
+                    <div className="rounded-lg border border-[#E2E5E2] bg-white p-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                      <div>
+                        <h2 className="text-base font-semibold text-[#141916]">
+                          Nos équipes et collaborateurs
+                        </h2>
+                        <p className="mt-1 text-xs leading-relaxed text-[#525C55]">
+                          {teams.length} équipe{teams.length > 1 ? 's' : ''} / pôle{teams.length > 1 ? 's' : ''} configuré{teams.length > 1 ? 's' : ''} · {teamMembers.filter((m) => m.isActive !== false).length} compte{teamMembers.filter((m) => m.isActive !== false).length > 1 ? 's' : ''} actif{teamMembers.filter((m) => m.isActive !== false).length > 1 ? 's' : ''}. Ajoutez des collaborateurs et choisissez précisément leurs droits d’accès.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setTab('team')}
+                        className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-md bg-[#1F4A3A] px-4 py-2 text-xs font-medium text-white hover:bg-[#16362A] whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        <Users className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Gérer nos équipes</span>
+                      </button>
+                    </div>
+                  ) : null}
                 </div>
               ) : null}
 
               {/* Orders & Negotiations Queue */}
-              {tab === 'orders' ? (
+              {tab === 'orders' && canOrders ? (
                 <div className="rounded-lg border border-[#E2E5E2] bg-white">
                   <div className="flex flex-col gap-3 border-b border-[#E2E5E2] px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
                     <h2 className="text-base font-semibold text-[#141916]">
@@ -526,6 +680,7 @@ export function SellerDashboard({
                           { id: 'nouvelle', label: 'Nouvelles' },
                           { id: 'negociation_whatsapp', label: 'En négo.' },
                           { id: 'confirmee', label: 'Confirmées' },
+                          { id: 'en_livraison', label: 'En livraison' },
                           { id: 'livree', label: 'Livrées' },
                         ] as const
                       ).map((opt) => (
@@ -627,6 +782,61 @@ export function SellerDashboard({
                                   <option value="livree">Livrée</option>
                                   <option value="annulee">Annulée</option>
                                 </select>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setExpandedOrderId(expanded ? null : order.id)
+                                  }
+                                  className={`inline-flex min-h-[34px] items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium cursor-pointer ${
+                                    expanded
+                                      ? 'border-[#1F4A3A] bg-[#EBF1EE] text-[#1F4A3A]'
+                                      : 'border-[#E2E5E2] bg-white text-[#141916] hover:bg-[#EFF2F0]'
+                                  }`}
+                                  title="Mettre à jour le suivi de livraison visible par l’acheteur"
+                                >
+                                  <Truck className="h-3.5 w-3.5" aria-hidden="true" />
+                                  <span>Suivi</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingOrder(order)}
+                                  className="inline-flex min-h-[34px] items-center gap-1 rounded-md border border-[#E2E5E2] bg-white px-2.5 py-1 text-xs font-medium text-[#141916] hover:bg-[#EFF2F0] cursor-pointer"
+                                  title="Modifier tous les détails de la transaction"
+                                >
+                                  <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                                  <span>Modifier</span>
+                                </button>
+                                {confirmDeleteOrderId === order.id ? (
+                                  <div className="inline-flex items-center gap-1">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        void onDeleteOrder(order.id).then(() =>
+                                          setConfirmDeleteOrderId(null)
+                                        );
+                                      }}
+                                      className="min-h-[34px] rounded-md bg-red-700 px-2.5 py-1 text-xs font-medium text-white cursor-pointer"
+                                    >
+                                      Confirmer
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setConfirmDeleteOrderId(null)}
+                                      className="min-h-[34px] rounded-md border border-[#E2E5E2] px-2 py-1 text-xs text-[#525C55] cursor-pointer"
+                                    >
+                                      Non
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeleteOrderId(order.id)}
+                                    className="inline-flex min-h-[34px] items-center rounded-md border border-red-200 bg-white px-2 py-1 text-xs text-red-700 hover:bg-red-50 cursor-pointer"
+                                    aria-label={`Supprimer la transaction ${order.reference}`}
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                  </button>
+                                )}
                               </div>
                             </div>
 
@@ -659,23 +869,25 @@ export function SellerDashboard({
                                                 {formatFcfa(item.unitPrice * item.quantity)}
                                               </span>
                                             </div>
-                                            <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-[#525C55]">
-                                              <span>
-                                                Coût plancher :{' '}
-                                                {formatFcfa(item.floorPrice * item.quantity)} ·{' '}
-                                                {sup?.internalName ?? 'Fournisseur'}
-                                              </span>
-                                              {supWa ? (
-                                                <a
-                                                  href={supWa}
-                                                  target="_blank"
-                                                  rel="noopener noreferrer"
-                                                  className="font-medium text-[#1F4A3A] hover:underline"
-                                                >
-                                                  WhatsApp fournisseur
-                                                </a>
-                                              ) : null}
-                                            </div>
+                                            {canCosts ? (
+                                              <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-[#525C55]">
+                                                <span>
+                                                  Coût plancher :{' '}
+                                                  {formatFcfa(item.floorPrice * item.quantity)} ·{' '}
+                                                  {sup?.internalName ?? 'Fournisseur'}
+                                                </span>
+                                                {supWa ? (
+                                                  <a
+                                                    href={supWa}
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    className="font-medium text-[#1F4A3A] hover:underline"
+                                                  >
+                                                    WhatsApp fournisseur
+                                                  </a>
+                                                ) : null}
+                                              </div>
+                                            ) : null}
                                           </li>
                                         );
                                       })}
@@ -723,21 +935,28 @@ export function SellerDashboard({
                                           className="mt-1 min-h-[36px] w-full rounded border border-[#E2E5E2] bg-white px-2.5 py-1 font-mono tabular-nums text-[#141916]"
                                         />
                                       </div>
-                                      <div className="flex flex-col justify-end">
-                                        <p className="text-[#6E7871]">Marge brute estimée</p>
-                                        <p
-                                          className={`font-mono text-sm font-semibold tabular-nums ${
-                                            estMargin >= 0
-                                              ? 'text-[#1F4A3A]'
-                                              : 'text-red-700'
-                                          }`}
-                                        >
-                                          {formatFcfa(estMargin)}
-                                        </p>
-                                      </div>
+                                      {canCosts ? (
+                                        <div className="flex flex-col justify-end">
+                                          <p className="text-[#6E7871]">Marge brute estimée</p>
+                                          <p
+                                            className={`font-mono text-sm font-semibold tabular-nums ${
+                                              estMargin >= 0
+                                                ? 'text-[#1F4A3A]'
+                                                : 'text-red-700'
+                                            }`}
+                                          >
+                                            {formatFcfa(estMargin)}
+                                          </p>
+                                        </div>
+                                      ) : null}
                                     </div>
                                   </div>
                                 </div>
+
+                                <AdminOrderTrackingForm
+                                  order={order}
+                                  onUpdateTracking={onUpdateOrderTracking}
+                                />
                               </div>
                             ) : null}
                           </div>
@@ -749,7 +968,7 @@ export function SellerDashboard({
               ) : null}
 
               {/* Products & Seller Lots Management */}
-              {tab === 'products' ? (
+              {tab === 'products' && canProducts ? (
                 <div className="rounded-lg border border-[#E2E5E2] bg-white">
                   <div className="flex flex-col gap-3 border-b border-[#E2E5E2] px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
                     <h2 className="text-base font-semibold text-[#141916]">
@@ -770,6 +989,26 @@ export function SellerDashboard({
                       />
                     </label>
                   </div>
+
+                  {products.length === 0 ? (
+                    <div className="flex flex-col gap-3 border-b border-[#E2E5E2] bg-[#EBF1EE] px-6 py-5 sm:flex-row sm:items-center sm:justify-between">
+                      <div>
+                        <p className="text-sm font-semibold text-[#1F4A3A]">
+                          Aucun produit encore enregistré dans la base Firestore
+                        </p>
+                        <p className="mt-0.5 text-xs text-[#525C55]">
+                          Chargez les 6 produits vivriers et les zones fournisseurs de départ pour pouvoir les modifier librement.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={onResetCatalog}
+                        className="inline-flex min-h-[38px] shrink-0 items-center justify-center rounded-md bg-[#1F4A3A] px-4 py-1.5 text-xs font-medium text-white hover:bg-[#16362A] whitespace-nowrap cursor-pointer"
+                      >
+                        Charger les produits initiaux
+                      </button>
+                    </div>
+                  ) : null}
 
                   <div className="overflow-x-auto">
                     <table className="w-full text-left text-sm">
@@ -812,7 +1051,8 @@ export function SellerDashboard({
                                   {formatFcfa(normalizePriceTiers(product)[0]?.price ?? product.price)}
                                 </p>
                                 <p className="text-[11px] text-[#6E7871] tabular-nums">
-                                  {normalizePriceTiers(product).length} palier{normalizePriceTiers(product).length > 1 ? 's' : ''} · Coût {formatFcfa(product.floorPrice)}
+                                  {normalizePriceTiers(product).length} palier{normalizePriceTiers(product).length > 1 ? 's' : ''}
+                                  {canCosts ? ` · Coût ${formatFcfa(product.floorPrice)}` : ''}
                                 </p>
                               </td>
                               <td className="px-4 py-3">
@@ -904,27 +1144,27 @@ export function SellerDashboard({
                                     </button>
                                   </div>
                                 ) : (
-                                  <div className="inline-flex items-center gap-1">
+                                  <div className="inline-flex items-center gap-1.5">
                                     <button
                                       type="button"
                                       onClick={() => {
                                         setEditingProduct(product);
                                         setProductModalOpen(true);
                                       }}
-                                      className="inline-flex h-8 w-8 items-center justify-center rounded text-[#525C55] hover:bg-[#EFF2F0] hover:text-[#141916] cursor-pointer"
-                                      title="Modifier"
+                                      className="inline-flex min-h-[32px] items-center gap-1 rounded-md border border-[#E2E5E2] bg-white px-2.5 py-1 text-xs font-medium text-[#141916] hover:bg-[#EFF2F0] cursor-pointer"
                                       aria-label={`Modifier ${product.title}`}
                                     >
-                                      <Pencil className="h-4 w-4" aria-hidden="true" />
+                                      <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                                      <span>Modifier</span>
                                     </button>
                                     <button
                                       type="button"
                                       onClick={() => setConfirmDeleteId(product.id)}
-                                      className="inline-flex h-8 w-8 items-center justify-center rounded text-[#525C55] hover:bg-red-50 hover:text-red-700 cursor-pointer"
-                                      title="Supprimer"
+                                      className="inline-flex min-h-[32px] items-center gap-1 rounded-md border border-red-200 bg-white px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-50 cursor-pointer"
                                       aria-label={`Supprimer ${product.title}`}
                                     >
-                                      <Trash2 className="h-4 w-4" aria-hidden="true" />
+                                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                      <span>Supprimer</span>
                                     </button>
                                   </div>
                                 )}
@@ -939,7 +1179,7 @@ export function SellerDashboard({
               ) : null}
 
               {/* Site Cover Images & Headline Editor */}
-              {tab === 'cover' ? (
+              {tab === 'cover' && canCover ? (
                 <HeroCoverEditor
                   heroCover={settings.heroCover}
                   onSaveHeroCover={handleSaveHeroCover}
@@ -947,7 +1187,7 @@ export function SellerDashboard({
               ) : null}
 
               {/* Settings: Central WhatsApp Number & Supply Zones */}
-              {tab === 'settings' ? (
+              {tab === 'settings' && owner ? (
                 <div className="space-y-6">
                   <div className="rounded-lg border border-[#E2E5E2] bg-white p-6">
                     <h2 className="text-base font-semibold text-[#141916]">
@@ -958,6 +1198,31 @@ export function SellerDashboard({
                     </p>
 
                     <form onSubmit={handleSaveSettings} className="mt-5 grid gap-4 sm:grid-cols-2">
+                      <div>
+                        <label className="block text-xs font-medium text-[#141916]">
+                          Nom du marketplace *
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={brandNameDraft}
+                          onChange={(e) => setBrandNameDraft(e.target.value)}
+                          placeholder="AGRI-D MARKET"
+                          className="mt-1 min-h-[40px] w-full rounded-md border border-[#E2E5E2] px-3 py-2 text-sm text-[#141916] focus:border-[#1F4A3A] focus:outline-none focus:ring-1 focus:ring-[#1F4A3A]"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-[#141916]">
+                          Slogan de pied de page
+                        </label>
+                        <input
+                          type="text"
+                          value={footerTaglineDraft}
+                          onChange={(e) => setFooterTaglineDraft(e.target.value)}
+                          placeholder="Produits vivriers de première nécessité..."
+                          className="mt-1 min-h-[40px] w-full rounded-md border border-[#E2E5E2] px-3 py-2 text-sm text-[#141916] focus:border-[#1F4A3A] focus:outline-none focus:ring-1 focus:ring-[#1F4A3A]"
+                        />
+                      </div>
                       <div>
                         <label className="block text-xs font-medium text-[#141916]">
                           WhatsApp principal *
@@ -1042,7 +1307,10 @@ export function SellerDashboard({
                       </div>
                       <button
                         type="button"
-                        onClick={() => setZoneModalOpen(true)}
+                        onClick={() => {
+                          setEditingSupplier(null);
+                          setZoneModalOpen(true);
+                        }}
                         className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-[#E2E5E2] bg-white px-3.5 py-1.5 text-xs font-medium text-[#141916] hover:bg-[#EFF2F0] whitespace-nowrap cursor-pointer"
                       >
                         <Plus className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1064,252 +1332,160 @@ export function SellerDashboard({
                               Interne : {sup.internalName} · {sup.internalPhone}
                             </p>
                           </div>
-                          <a
-                            href={buildWhatsappUrl(
-                              sup.internalPhone,
-                              `Bonjour ${sup.internalName}, ici l’équipe AGRI-D MARKET.`
+                          <div className="flex flex-wrap items-center gap-2">
+                            <a
+                              href={buildWhatsappUrl(
+                                sup.internalPhone,
+                                `Bonjour ${sup.internalName}, ici l’équipe AGRI-D MARKET.`
+                              )}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex min-h-[32px] items-center gap-1.5 rounded-md border border-[#E2E5E2] bg-white px-2.5 py-1 text-xs font-medium text-[#1F4A3A] hover:bg-[#EBF1EE] whitespace-nowrap"
+                            >
+                              <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>WhatsApp</span>
+                            </a>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingSupplier(sup);
+                                setZoneModalOpen(true);
+                              }}
+                              className="inline-flex min-h-[32px] items-center gap-1 rounded-md border border-[#E2E5E2] bg-white px-2.5 py-1 text-xs font-medium text-[#141916] hover:bg-[#EFF2F0] cursor-pointer"
+                            >
+                              <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>Modifier</span>
+                            </button>
+                            {confirmDeleteZoneId === sup.id ? (
+                              <div className="inline-flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    void onDeleteSupplier(sup.id).then(() =>
+                                      setConfirmDeleteZoneId(null)
+                                    );
+                                  }}
+                                  className="min-h-[32px] rounded-md bg-red-700 px-2.5 py-1 text-xs font-medium text-white cursor-pointer"
+                                >
+                                  Confirmer
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteZoneId(null)}
+                                  className="min-h-[32px] rounded-md border border-[#E2E5E2] px-2 py-1 text-xs text-[#525C55] cursor-pointer"
+                                >
+                                  Non
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteZoneId(sup.id)}
+                                className="inline-flex min-h-[32px] items-center rounded-md border border-red-200 bg-white px-2 py-1 text-xs text-red-700 hover:bg-red-50 cursor-pointer"
+                                aria-label={`Supprimer la zone ${sup.zoneLabel}`}
+                              >
+                                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                              </button>
                             )}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1.5 text-xs font-medium text-[#1F4A3A] hover:underline whitespace-nowrap"
-                          >
-                            <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>Contacter ce fournisseur</span>
-                          </a>
+                          </div>
                         </div>
                       ))}
                     </div>
                   </div>
+                  <div className="rounded-lg border border-[#E2E5E2] bg-white p-6">
+                    <h2 className="text-base font-semibold text-[#141916]">
+                      Sauvegarde & maintenance des données
+                    </h2>
+                    <p className="mt-1 text-xs text-[#525C55]">
+                      Téléchargez une copie complète de vos données (sans mots de passe ni jetons) ou réinitialisez uniquement le catalogue de démonstration.
+                    </p>
+                    <div className="mt-4 flex flex-wrap gap-3">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void onExportData();
+                        }}
+                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-[#1F4A3A] bg-white px-4 py-1.5 text-xs font-medium text-[#1F4A3A] hover:bg-[#EBF1EE] cursor-pointer"
+                      >
+                        <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Exporter les données (JSON)</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void onResetCatalog();
+                        }}
+                        className="inline-flex min-h-[38px] items-center rounded-md border border-red-200 bg-white px-4 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 cursor-pointer"
+                      >
+                        Réinitialiser le catalogue de démo
+                      </button>
+                    </div>
+                  </div>
                 </div>
+              ) : null}
+
+              {/* Buyer & Seller Accounts Management */}
+              {tab === 'users' && canUsers ? (
+                <AdminUsersPanel
+                  suppliers={suppliers}
+                  canDelete={owner}
+                  onToast={onToast}
+                  onDataChanged={onRefreshAdmin}
+                />
+              ) : null}
+
+              {/* Pro Teams & Collaborators Management (Owner ONLY) */}
+              {tab === 'team' && owner ? (
+                <TeamManagementPanel
+                  currentUser={currentUser}
+                  teams={teams}
+                  teamMembers={teamMembers}
+                  stats={stats}
+                  onCreateTeam={onCreateTeam}
+                  onUpdateTeam={onUpdateTeam}
+                  onDeleteTeam={onDeleteTeam}
+                  onCreateTeamMember={onCreateTeamMember}
+                  onUpdateTeamMember={onUpdateTeamMember}
+                  onDeleteTeamMember={onDeleteTeamMember}
+                />
+              ) : null}
+
+              {/* Automated Emails, Verification & Campaigns */}
+              {tab === 'emails' && canEmails ? (
+                <EmailAutomationPanel
+                  currentUser={currentUser}
+                  canReadUsers={owner || canUsers}
+                  onToast={onToast}
+                />
               ) : null}
             </div>
           </div>
-        ) : (
-          /* MODE 2: SUPPLIER LOT SUBMISSION PORTAL */
-          <div className="mt-8 mx-auto max-w-2xl">
-            <div className="rounded-lg border border-[#E2E5E2] bg-white p-6 sm:p-8">
-              <h2 className="font-display text-2xl font-normal text-[#141916]">
-                Proposer un lot à l’équipe AGRI-D MARKET
-              </h2>
-              <p className="mt-2 text-sm leading-relaxed text-[#525C55]">
-                Renseignez votre stock disponible et votre prix plancher. L’équipe AGRI-D MARKET valide la qualité, négocie directement les débouchés avec les acheteurs et vous contacte sur WhatsApp dès qu’un marché est confirmé.
-              </p>
-
-              {submittedLotUrls ? (
-                <div className="mt-6 rounded-md border border-[#C8D8D0] bg-[#EBF1EE] p-5">
-                  <CheckCircle2 className="h-6 w-6 text-[#1F4A3A]" aria-hidden="true" />
-                  <h3 className="mt-2 text-base font-semibold text-[#141916]">
-                    Lot enregistré en attente de validation
-                  </h3>
-                  <p className="mt-1 text-xs leading-relaxed text-[#525C55]">
-                    Cliquez ci-dessous pour transmettre immédiatement votre offre à notre équipe de négociation sur WhatsApp.
-                  </p>
-                  <div className="mt-4 flex flex-wrap gap-3">
-                    <a
-                      href={submittedLotUrls.primary}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex min-h-[42px] items-center gap-2 rounded-md bg-[#1F4A3A] px-5 py-2 text-sm font-medium text-white hover:bg-[#16362A]"
-                    >
-                      <MessageCircle className="h-4 w-4" aria-hidden="true" />
-                      <span>WhatsApp 1 · {formatPhoneDisplay(settings.centralWhatsappNumber)}</span>
-                    </a>
-                    {submittedLotUrls.secondary ? (
-                      <a
-                        href={submittedLotUrls.secondary}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex min-h-[42px] items-center gap-2 rounded-md border border-[#1F4A3A] bg-white px-4 py-2 text-sm font-medium text-[#1F4A3A] hover:bg-[#F8F9F8]"
-                      >
-                        <MessageCircle className="h-4 w-4" aria-hidden="true" />
-                        <span>WhatsApp 2 · {formatPhoneDisplay(settings.secondaryWhatsappNumber)}</span>
-                      </a>
-                    ) : null}
-                    {settings.contactEmail ? (
-                      <a
-                        href={`mailto:${settings.contactEmail}?subject=${encodeURIComponent(`Proposition de lot : ${submittedLotUrls.productTitle}`)}`}
-                        className="inline-flex min-h-[42px] items-center rounded-md border border-[#E2E5E2] bg-white px-4 py-2 text-sm font-medium text-[#141916] hover:bg-[#EFF2F0]"
-                      >
-                        <span>{settings.contactEmail}</span>
-                      </a>
-                    ) : null}
-                    <button
-                      type="button"
-                      onClick={() => setSubmittedLotUrls(null)}
-                      className="inline-flex min-h-[42px] items-center rounded-md border border-[#E2E5E2] bg-white px-4 py-2 text-sm font-medium text-[#141916] hover:bg-[#EFF2F0] cursor-pointer"
-                    >
-                      Soumettre un autre lot
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <form onSubmit={handleSubmitSupplierLot} className="mt-6 space-y-4">
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <div>
-                      <label className="block text-xs font-medium text-[#141916]">
-                        Votre nom / coopérative *
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        value={supName}
-                        onChange={(e) => setSupName(e.target.value)}
-                        placeholder="Ex. Coopérative Espoir"
-                        className="mt-1 min-h-[40px] w-full rounded-md border border-[#E2E5E2] px-3 py-2 text-sm text-[#141916] focus:border-[#1F4A3A] focus:outline-none"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-medium text-[#141916]">
-                        Votre numéro WhatsApp *
-                      </label>
-                      <input
-                        type="tel"
-                        required
-                        value={supPhone}
-                        onChange={(e) => setSupPhone(e.target.value)}
-                        placeholder="225 05 00 00 00 00"
-                        className="mt-1 min-h-[40px] w-full rounded-md border border-[#E2E5E2] px-3 py-2 text-sm tabular-nums text-[#141916] focus:border-[#1F4A3A] focus:outline-none"
-                      />
-                    </div>
-                    <div className="sm:col-span-2">
-                      <label className="block text-xs font-medium text-[#141916]">
-                        Produit vivrier proposé *
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        value={supTitle}
-                        onChange={(e) => setSupTitle(e.target.value)}
-                        placeholder="Ex. Sacs de maïs jaune sec récolte de saison"
-                        className="mt-1 min-h-[40px] w-full rounded-md border border-[#E2E5E2] px-3 py-2 text-sm text-[#141916] focus:border-[#1F4A3A] focus:outline-none"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-medium text-[#141916]">
-                        Catégorie
-                      </label>
-                      <select
-                        value={supCategory}
-                        onChange={(e) => setSupCategory(e.target.value as ProductCategory)}
-                        className="mt-1 min-h-[40px] w-full rounded-md border border-[#E2E5E2] bg-white px-3 py-2 text-sm text-[#141916] focus:border-[#1F4A3A] focus:outline-none"
-                      >
-                        {PRODUCT_CATEGORIES.map((c) => (
-                          <option key={c} value={c}>
-                            {c}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block text-xs font-medium text-[#141916]">
-                        Zone de collecte
-                      </label>
-                      <select
-                        value={supZoneId}
-                        onChange={(e) => setSupZoneId(e.target.value)}
-                        className="mt-1 min-h-[40px] w-full rounded-md border border-[#E2E5E2] bg-white px-3 py-2 text-sm text-[#141916] focus:border-[#1F4A3A] focus:outline-none"
-                      >
-                        {suppliers.map((s) => (
-                          <option key={s.id} value={s.id}>
-                            {s.zoneLabel}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block text-xs font-medium text-[#141916]">
-                        Conditionnement *
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        value={supUnit}
-                        onChange={(e) => setSupUnit(e.target.value)}
-                        placeholder="Sac 50 kg"
-                        className="mt-1 min-h-[40px] w-full rounded-md border border-[#E2E5E2] px-3 py-2 text-sm text-[#141916] focus:border-[#1F4A3A] focus:outline-none"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-medium text-[#141916]">
-                        Poids unitaire (kg)
-                      </label>
-                      <input
-                        type="number"
-                        step="0.5"
-                        min="0.5"
-                        value={supWeight}
-                        onChange={(e) => setSupWeight(e.target.value)}
-                        className="mt-1 min-h-[40px] w-full rounded-md border border-[#E2E5E2] px-3 py-2 text-sm tabular-nums text-[#141916] focus:border-[#1F4A3A] focus:outline-none"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-medium text-[#141916]">
-                        Quantité disponible *
-                      </label>
-                      <input
-                        type="number"
-                        min="1"
-                        required
-                        value={supStock}
-                        onChange={(e) => setSupStock(e.target.value)}
-                        className="mt-1 min-h-[40px] w-full rounded-md border border-[#E2E5E2] px-3 py-2 text-sm tabular-nums text-[#141916] focus:border-[#1F4A3A] focus:outline-none"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-medium text-[#141916]">
-                        Prix plancher souhaité (FCFA / u.) *
-                      </label>
-                      <input
-                        type="number"
-                        min="100"
-                        step="50"
-                        required
-                        value={supFloorPrice}
-                        onChange={(e) => setSupFloorPrice(e.target.value)}
-                        placeholder="13000"
-                        className="mt-1 min-h-[40px] w-full rounded-md border border-[#E2E5E2] px-3 py-2 text-sm tabular-nums text-[#141916] focus:border-[#1F4A3A] focus:outline-none"
-                      />
-                    </div>
-                    <div className="sm:col-span-2">
-                      <label className="block text-xs font-medium text-[#141916]">
-                        Détails qualité & disponibilité
-                      </label>
-                      <textarea
-                        rows={3}
-                        value={supDesc}
-                        onChange={(e) => setSupDesc(e.target.value)}
-                        placeholder="Date de récolte, lieu exact de chargement, possibilité d’approvisionnement régulier..."
-                        className="mt-1 w-full rounded-md border border-[#E2E5E2] px-3 py-2 text-sm text-[#141916] focus:border-[#1F4A3A] focus:outline-none"
-                      />
-                    </div>
-                  </div>
-
-                  <button
-                    type="submit"
-                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-md bg-[#1F4A3A] px-5 py-2.5 text-sm font-medium text-white hover:bg-[#16362A] cursor-pointer"
-                  >
-                    <MessageCircle className="h-4 w-4" aria-hidden="true" />
-                    <span>Soumettre le lot à l’équipe AGRI-D</span>
-                  </button>
-                </form>
-              )}
-            </div>
-          </div>
-        )}
       </div>
 
       <SellerProductModal
         isOpen={productModalOpen}
         editingProduct={editingProduct}
         suppliers={suppliers}
+        canEditFloorPrice={canCosts}
         onClose={() => setProductModalOpen(false)}
         onSave={onSaveProduct}
       />
 
       <SellerShopModal
         isOpen={zoneModalOpen}
-        onClose={() => setZoneModalOpen(false)}
-        onCreateSupplier={onCreateSupplier}
+        editingSupplier={editingSupplier}
+        onClose={() => {
+          setZoneModalOpen(false);
+          setEditingSupplier(null);
+        }}
+        onSaveSupplier={onSaveSupplier}
+      />
+
+      <AdminOrderEditModal
+        order={editingOrder}
+        suppliers={suppliers}
+        onClose={() => setEditingOrder(null)}
+        onSave={onUpdateOrderFull}
       />
     </div>
   );

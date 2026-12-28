@@ -8,17 +8,15 @@ import {
 interface FooterProps {
   settings: MarketplaceSettings;
   onNavigateHome: () => void;
-  onOpenSeller: () => void;
+  onOpenPortal: (tab: 'buyer' | 'seller' | 'admin') => void;
   onOpenOrders: () => void;
-  onResetDemoData: () => void;
 }
 
 export function Footer({
   settings,
   onNavigateHome,
-  onOpenSeller,
+  onOpenPortal,
   onOpenOrders,
-  onResetDemoData,
 }: FooterProps) {
   return (
     <footer className="border-t border-[#E2E5E2] bg-white">
@@ -30,10 +28,11 @@ export function Footer({
               onClick={onNavigateHome}
               className="font-display text-lg font-semibold text-[#141916] cursor-pointer"
             >
-              AGRI-D MARKET
+              {settings.brandName || 'AGRI-D MARKET'}
             </button>
             <p className="max-w-[44ch] text-xs leading-relaxed text-[#6E7871]">
-              Produits vivriers de première nécessité · Négociation exclusive par notre équipe sur WhatsApp.
+              {settings.footerTagline ||
+                'Produits vivriers de première nécessité · Négociation exclusive par notre équipe sur WhatsApp.'}
             </p>
 
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-2 text-xs text-[#525C55]">
@@ -82,21 +81,21 @@ export function Footer({
               onClick={onOpenOrders}
               className="hover:text-[#141916] whitespace-nowrap cursor-pointer"
             >
-              Suivi demandes
+              Mes demandes
             </button>
             <button
               type="button"
-              onClick={onOpenSeller}
+              onClick={() => onOpenPortal('seller')}
               className="hover:text-[#141916] whitespace-nowrap cursor-pointer"
             >
-              Espace pro
+              Vendre un produit
             </button>
             <button
               type="button"
-              onClick={onResetDemoData}
-              className="text-[#6E7871] hover:text-[#141916] whitespace-nowrap cursor-pointer"
+              onClick={() => onOpenPortal('admin')}
+              className="text-[#6E7871] hover:text-[#1F4A3A] whitespace-nowrap cursor-pointer"
             >
-              Réinitialiser
+              Accès Équipe Pro
             </button>
           </div>
         </div>

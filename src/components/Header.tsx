@@ -1,26 +1,42 @@
 import { useState } from 'react';
 import { ShoppingBag, Menu, X } from 'lucide-react';
+import type { AuthUser } from '../types/marketplace';
 
-export type AppView = 'storefront' | 'seller';
+export type AppView = 'storefront' | 'account';
 
 interface HeaderProps {
+  brandName?: string;
   activeView: AppView;
   cartCount: number;
+  currentUser: AuthUser | null;
   onNavigateHome: () => void;
   onNavigateSection: (sectionId: string) => void;
-  onOpenSeller: () => void;
+  onOpenAccount: () => void;
+  onOpenAdminProducts?: () => void;
   onOpenCart: () => void;
 }
 
 export function Header({
+  brandName = 'AGRI-D MARKET',
   activeView,
   cartCount,
+  currentUser,
   onNavigateHome,
   onNavigateSection,
-  onOpenSeller,
+  onOpenAccount,
+  onOpenAdminProducts,
   onOpenCart,
 }: HeaderProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const isAdmin = currentUser?.role === 'admin';
+  const accountLabel = !currentUser
+    ? 'Compte'
+    : isAdmin
+    ? 'Desk Équipe'
+    : currentUser.role === 'seller'
+    ? 'Espace vendeur'
+    : 'Mon compte';
 
   const handleMobileAction = (action: () => void) => {
     setMobileMenuOpen(false);
@@ -36,10 +52,10 @@ export function Header({
           onClick={onNavigateHome}
           className="font-display text-lg font-semibold tracking-tight text-[#141916] whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1F4A3A] focus-visible:ring-offset-2 rounded-sm cursor-pointer sm:text-xl"
         >
-          AGRI-D MARKET
+          {brandName}
         </button>
 
-        {/* Zone 2: 4 concise single-line text nav links */}
+        {/* Zone 2: Concise single-line text nav links */}
         <nav
           aria-label="Navigation principale"
           className="hidden md:flex items-center gap-7 text-sm font-medium text-[#525C55]"
@@ -69,16 +85,25 @@ export function Header({
           >
             Négociation
           </button>
+          {isAdmin && onOpenAdminProducts ? (
+            <button
+              type="button"
+              onClick={onOpenAdminProducts}
+              className="whitespace-nowrap shrink-0 pb-0.5 border-b border-transparent text-[#1F4A3A] hover:border-[#1F4A3A] transition-colors duration-150 cursor-pointer"
+            >
+              Produits
+            </button>
+          ) : null}
           <button
             type="button"
-            onClick={onOpenSeller}
+            onClick={onOpenAccount}
             className={`whitespace-nowrap shrink-0 pb-0.5 border-b transition-colors duration-150 cursor-pointer ${
-              activeView === 'seller'
+              activeView === 'account'
                 ? 'border-[#1F4A3A] text-[#1F4A3A]'
                 : 'border-transparent hover:border-[#141916] hover:text-[#141916]'
             }`}
           >
-            Espace pro
+            {accountLabel}
           </button>
         </nav>
 
@@ -139,12 +164,21 @@ export function Header({
             >
               Négociation
             </button>
+            {isAdmin && onOpenAdminProducts ? (
+              <button
+                type="button"
+                onClick={() => handleMobileAction(onOpenAdminProducts)}
+                className="flex min-h-[44px] items-center border-b border-[#EFF2F0] text-left text-[#1F4A3A] cursor-pointer"
+              >
+                Gérer les produits
+              </button>
+            ) : null}
             <button
               type="button"
-              onClick={() => handleMobileAction(onOpenSeller)}
+              onClick={() => handleMobileAction(onOpenAccount)}
               className="flex min-h-[44px] items-center text-left text-[#1F4A3A] cursor-pointer"
             >
-              Espace pro
+              {accountLabel}
             </button>
           </nav>
         </div>
