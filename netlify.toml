@@ -1,0 +1,19 @@
+[build]
+  command = "npm run build"
+  publish = "dist"
+  functions = "netlify/functions"
+
+[[redirects]]
+  from = "/api/emails/status"
+  to = "/.netlify/functions/emails-status"
+  status = 200
+
+[[redirects]]
+  from = "/api/emails/send"
+  to = "/.netlify/functions/emails-send"
+  status = 200
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
