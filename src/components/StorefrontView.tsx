@@ -1,11 +1,13 @@
 import { useMemo, useState } from 'react';
-import { ArrowRight, MessageCircle, Package, Pencil, Plus, Search, X } from 'lucide-react';
+import { ArrowRight, MessageCircle, Package, Pencil, Plus, Search, User, X } from 'lucide-react';
 import type {
+  AuthUser,
   MarketplaceSettings,
   Product,
   ProductCategory,
   SupplierZone,
 } from '../types/marketplace';
+import type { AuthPortalTab } from './AuthPortalView';
 import { PRODUCT_CATEGORIES } from '../data/seedData';
 import { formatFcfa, formatWeight, normalizePriceTiers } from '../utils/format';
 import {
@@ -22,6 +24,7 @@ interface StorefrontViewProps {
   suppliers: SupplierZone[];
   products: Product[];
   selectedSupplierFilter: string;
+  currentUser?: AuthUser | null;
   isAdmin?: boolean;
   onChangeSupplierFilter: (supplierId: string) => void;
   onSelectProduct: (product: Product) => void;
@@ -30,6 +33,7 @@ interface StorefrontViewProps {
   onCreateProduct?: () => void;
   onOpenAdminCatalogue?: () => void;
   onOpenSeller: () => void;
+  onOpenPortal?: (tab: AuthPortalTab) => void;
 }
 
 export function StorefrontView({
@@ -37,6 +41,7 @@ export function StorefrontView({
   suppliers,
   products,
   selectedSupplierFilter,
+  currentUser = null,
   isAdmin = false,
   onChangeSupplierFilter,
   onSelectProduct,
@@ -45,6 +50,7 @@ export function StorefrontView({
   onCreateProduct,
   onOpenAdminCatalogue,
   onOpenSeller,
+  onOpenPortal,
 }: StorefrontViewProps) {
   const [selectedCategory, setSelectedCategory] = useState<'Tous' | ProductCategory>('Tous');
   const [searchQuery, setSearchQuery] = useState('');
@@ -167,6 +173,75 @@ export function StorefrontView({
                 <span>Écrire sur WhatsApp</span>
               </a>
             </div>
+
+            {/* Direct Account Access Strip on Homepage */}
+            {onOpenPortal ? (
+              <div className="mt-6 border-t border-[#E2E5E2] pt-4">
+                {currentUser ? (
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-2 text-xs text-[#525C55]">
+                      <User className="h-4 w-4 shrink-0 text-[#1F4A3A]" aria-hidden="true" />
+                      <span>
+                        Connecté :{' '}
+                        <span className="font-semibold text-[#141916]">
+                          {currentUser.name}
+                        </span>
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onOpenPortal(
+                          currentUser.role === 'admin'
+                            ? 'admin'
+                            : currentUser.role === 'seller'
+                              ? 'seller'
+                              : 'buyer'
+                        )
+                      }
+                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-md border border-[#C8D8D0] bg-[#EBF1EE] px-3 py-1.5 text-xs font-medium text-[#1F4A3A] hover:bg-[#DCE7E1] whitespace-nowrap cursor-pointer"
+                    >
+                      <span>
+                        {currentUser.role === 'admin'
+                          ? 'Ouvrir le Desk Équipe'
+                          : currentUser.role === 'seller'
+                            ? 'Ouvrir mon espace vendeur'
+                            : 'Ouvrir mon compte'}
+                      </span>
+                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#525C55] mr-1">
+                      <User className="h-3.5 w-3.5 text-[#1F4A3A]" aria-hidden="true" />
+                      Mon compte :
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onOpenPortal('buyer')}
+                      className="inline-flex min-h-[34px] items-center rounded-md border border-[#E2E5E2] bg-white px-3 py-1 text-xs font-medium text-[#141916] hover:border-[#1F4A3A] hover:text-[#1F4A3A] whitespace-nowrap cursor-pointer"
+                    >
+                      Acheteur
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onOpenPortal('seller')}
+                      className="inline-flex min-h-[34px] items-center rounded-md border border-[#E2E5E2] bg-white px-3 py-1 text-xs font-medium text-[#141916] hover:border-[#1F4A3A] hover:text-[#1F4A3A] whitespace-nowrap cursor-pointer"
+                    >
+                      Vendeur
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onOpenPortal('admin')}
+                      className="inline-flex min-h-[34px] items-center rounded-md border border-[#E2E5E2] bg-white px-3 py-1 text-xs font-medium text-[#525C55] hover:border-[#1F4A3A] hover:text-[#1F4A3A] whitespace-nowrap cursor-pointer"
+                    >
+                      Équipe
+                    </button>
+                  </div>
+                )}
+              </div>
+            ) : null}
           </div>
 
           {/* Editable cover layout with automatic looping slideshow */}

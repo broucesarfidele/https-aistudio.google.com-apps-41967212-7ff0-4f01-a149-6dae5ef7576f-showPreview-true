@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ShoppingBag, Menu, X } from 'lucide-react';
+import { Menu, ShoppingBag, User, X } from 'lucide-react';
 import type { AuthUser } from '../types/marketplace';
 
 export type AppView = 'storefront' | 'account';
@@ -45,12 +45,12 @@ export function Header({
 
   return (
     <header className="sticky top-0 z-40 border-b border-[#E2E5E2] bg-[#F8F9F8]/95 backdrop-blur-sm">
-      <div className="mx-auto flex h-16 max-w-[1200px] items-center justify-between gap-8 px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto flex h-16 max-w-[1200px] items-center justify-between gap-2 sm:gap-6 px-3 sm:px-6 lg:px-8">
         {/* Zone 1: Single-line Brand Wordmark */}
         <button
           type="button"
           onClick={onNavigateHome}
-          className="font-display text-lg font-semibold tracking-tight text-[#141916] whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1F4A3A] focus-visible:ring-offset-2 rounded-sm cursor-pointer sm:text-xl"
+          className="font-display text-[15px] font-semibold tracking-tight text-[#141916] whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1F4A3A] focus-visible:ring-offset-2 rounded-sm cursor-pointer sm:text-xl"
         >
           {brandName}
         </button>
@@ -94,29 +94,35 @@ export function Header({
               Produits
             </button>
           ) : null}
+        </nav>
+
+        {/* Zone 3: Visible Account button (mobile + desktop) + Primary Cart button + mobile menu toggle */}
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <button
             type="button"
             onClick={onOpenAccount}
-            className={`whitespace-nowrap shrink-0 pb-0.5 border-b transition-colors duration-150 cursor-pointer ${
-              activeView === 'account'
-                ? 'border-[#1F4A3A] text-[#1F4A3A]'
-                : 'border-transparent hover:border-[#141916] hover:text-[#141916]'
+            aria-label={accountLabel}
+            className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-md border px-2.5 sm:px-3.5 py-2 text-xs sm:text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1F4A3A] focus-visible:ring-offset-2 whitespace-nowrap shrink-0 cursor-pointer ${
+              activeView === 'account' || currentUser
+                ? 'border-[#1F4A3A] bg-[#EBF1EE] text-[#1F4A3A] hover:bg-[#DCE7E1]'
+                : 'border-[#C8D8D0] bg-white text-[#1F4A3A] hover:border-[#1F4A3A] hover:bg-[#EBF1EE]'
             }`}
           >
-            {accountLabel}
+            <User className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span className="sm:hidden">
+              {!currentUser ? 'Compte' : isAdmin ? 'Équipe' : currentUser.role === 'seller' ? 'Vendeur' : 'Compte'}
+            </span>
+            <span className="hidden sm:inline">{accountLabel}</span>
           </button>
-        </nav>
 
-        {/* Zone 3: 1 Primary Action (Shopping Bag) + mobile menu toggle */}
-        <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={onOpenCart}
-            className="inline-flex min-h-[40px] items-center gap-2 rounded-md bg-[#1F4A3A] px-4 py-2 text-sm font-medium text-white transition-colors duration-150 hover:bg-[#16362A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1F4A3A] focus-visible:ring-offset-2 whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex min-h-[40px] items-center gap-1.5 sm:gap-2 rounded-md bg-[#1F4A3A] px-2.5 sm:px-4 py-2 text-xs sm:text-sm font-medium text-white transition-colors duration-150 hover:bg-[#16362A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1F4A3A] focus-visible:ring-offset-2 whitespace-nowrap shrink-0 cursor-pointer"
             aria-label={`Ouvrir le panier (${cartCount} article${cartCount > 1 ? 's' : ''})`}
           >
             <ShoppingBag className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>Panier</span>
+            <span className="hidden sm:inline">Panier</span>
             <span className="tabular-nums">({cartCount})</span>
           </button>
 

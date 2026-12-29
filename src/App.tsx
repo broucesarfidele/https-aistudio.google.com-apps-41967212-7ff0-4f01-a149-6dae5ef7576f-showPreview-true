@@ -735,6 +735,7 @@ export default function App() {
             suppliers={suppliers}
             products={publicProducts}
             selectedSupplierFilter={activeSupplierFilter}
+            currentUser={currentUser}
             isAdmin={canEditProducts}
             onChangeSupplierFilter={setActiveSupplierFilter}
             onSelectProduct={setSelectedProduct}
@@ -743,6 +744,7 @@ export default function App() {
             onCreateProduct={handleQuickCreateProduct}
             onOpenAdminCatalogue={handleOpenAdminProducts}
             onOpenSeller={() => handleOpenPortal('seller')}
+            onOpenPortal={handleOpenPortal}
           />
         ) : !currentUser ? (
           <AuthPortalView
