@@ -77,8 +77,12 @@ service cloud.firestore {
         (!('costs' in p) || p.costs is bool);
     }
 
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.get('email_verified', false) == true;
+    }
+
     function isActiveUserDoc() {
-      return isVerified() &&
+      return isSignedIn() &&
         exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
         currentUserData().isActive == true;
     }
@@ -274,7 +278,7 @@ service cloud.firestore {
     }
 
     function isBuyerConfirmingDelivery() {
-      return isVerified() &&
+      return isSignedIn() &&
         existing().customerUserId == request.auth.uid &&
         existing().status == 'en_livraison' &&
         incoming().status == 'livree' &&
@@ -410,12 +414,12 @@ service cloud.firestore {
         existing().approvalStatus == 'approuve' ||
         hasPerm('products') ||
         hasPerm('orders') ||
-        (isVerified() && 'ownerUserId' in existing() && existing().ownerUserId == request.auth.uid)
+        (isSignedIn() && 'ownerUserId' in existing() && existing().ownerUserId == request.auth.uid)
       );
       allow list: if existing().approvalStatus == 'approuve' ||
         hasPerm('products') ||
         hasPerm('orders') ||
-        (isVerified() && 'ownerUserId' in existing() && existing().ownerUserId == request.auth.uid);
+        (isSignedIn() && 'ownerUserId' in existing() && existing().ownerUserId == request.auth.uid);
       allow create: if isValidId(productId) &&
         isValidProduct(incoming(), productId) &&
         incoming().createdAt == request.time &&
@@ -461,10 +465,10 @@ service cloud.firestore {
     match /productCosts/{productId} {
       allow get: if isValidId(productId) && (
         hasPerm('costs') ||
-        (isVerified() && 'ownerUserId' in existing() && existing().ownerUserId == request.auth.uid)
+        (isSignedIn() && 'ownerUserId' in existing() && existing().ownerUserId == request.auth.uid)
       );
       allow list: if hasPerm('costs') ||
-        (isVerified() && 'ownerUserId' in existing() && existing().ownerUserId == request.auth.uid);
+        (isSignedIn() && 'ownerUserId' in existing() && existing().ownerUserId == request.auth.uid);
       allow create: if isValidId(productId) &&
         isValidProductCost(incoming(), productId) &&
         incoming().updatedAt == request.time &&
@@ -495,7 +499,7 @@ service cloud.firestore {
     match /users/{userId} {
       allow get: if isValidId(userId) && (
         isOwner() ||
-        (isVerified() && request.auth.uid == userId) ||
+        (isSignedIn() && request.auth.uid == userId) ||
         (hasPerm('users') && existing().role in ['buyer', 'seller'])
       );
       allow list: if isOwner() ||
@@ -515,27 +519,30 @@ service cloud.firestore {
             !('inviteId' in incoming())
           ) ||
           (
+            isSignedIn() &&
+            request.auth.uid == userId &&
+            incoming().email == tokenEmail() &&
+            incoming().isActive == true &&
+            incoming().emailVerified == isEmailVerified() &&
+            incoming().role in ['buyer', 'seller'] &&
+            !('permissions' in incoming()) &&
+            !('teamId' in incoming()) &&
+            !('position' in incoming()) &&
+            !('inviteId' in incoming())
+          ) ||
+          (
             isVerified() &&
             request.auth.uid == userId &&
             incoming().email == tokenEmail() &&
             incoming().isActive == true &&
             incoming().emailVerified == true &&
-            (
+            incoming().role == 'admin' && (
+              isBootstrappedAdmin() ||
               (
-                incoming().role in ['buyer', 'seller'] &&
-                !('permissions' in incoming()) &&
-                !('teamId' in incoming()) &&
-                !('position' in incoming()) &&
-                !('inviteId' in incoming())
-              ) ||
-              (incoming().role == 'admin' && (
-                isBootstrappedAdmin() ||
-                (
-                  'inviteId' in incoming() &&
-                  hasValidTeamInvite(incoming().inviteId) &&
-                  matchesInvitePermissions(incoming().inviteId, incoming())
-                )
-              ))
+                'inviteId' in incoming() &&
+                hasValidTeamInvite(incoming().inviteId) &&
+                matchesInvitePermissions(incoming().inviteId, incoming())
+              )
             )
           )
         );
@@ -553,13 +560,15 @@ service cloud.firestore {
             incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'buyerType', 'zoneId', 'emailVerified', 'emailOptIn', 'isActive', 'role', 'updatedAt'])
           ) ||
           (
-            isVerified() &&
+            isSignedIn() &&
             request.auth.uid == userId &&
             existing().isActive == true &&
+            (existing().role in ['buyer', 'seller'] || isVerified()) &&
             incoming().role == existing().role &&
             incoming().isActive == existing().isActive &&
             incoming().email == existing().email &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'buyerType', 'zoneId', 'emailOptIn', 'updatedAt'])
+            incoming().emailVerified == (existing().emailVerified || isEmailVerified()) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'buyerType', 'zoneId', 'emailOptIn', 'emailVerified', 'updatedAt'])
           )
         );
       allow delete: if isValidId(userId) && isOwner() && userId != request.auth.uid;
@@ -608,10 +617,10 @@ service cloud.firestore {
     match /orders/{orderId} {
       allow get: if isValidId(orderId) && (
         hasPerm('orders') ||
-        (isVerified() && existing().customerUserId == request.auth.uid)
+        (isSignedIn() && existing().customerUserId == request.auth.uid)
       );
       allow list: if hasPerm('orders') ||
-        (isVerified() && existing().customerUserId == request.auth.uid);
+        (isSignedIn() && existing().customerUserId == request.auth.uid);
       allow create: if isValidId(orderId) &&
         (isActiveUserDoc() || isOwner()) &&
         isValidOrder(incoming(), orderId) &&

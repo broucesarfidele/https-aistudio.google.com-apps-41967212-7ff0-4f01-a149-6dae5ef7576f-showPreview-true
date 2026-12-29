@@ -8,6 +8,7 @@ const app = initializeApp(firebaseConfig);
 // CRITICAL: pass firestoreDatabaseId explicitly — never rely on (default).
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
+auth.languageCode = 'fr';
 
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });

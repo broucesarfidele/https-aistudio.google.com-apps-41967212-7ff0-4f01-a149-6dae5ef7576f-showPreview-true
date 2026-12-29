@@ -1,6 +1,12 @@
 import {
+  createUserWithEmailAndPassword,
+  reload,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
+  updateProfile,
   type User as FirebaseUser,
 } from 'firebase/auth';
 import {
@@ -657,10 +663,68 @@ async function resolveInvitedTeamDoc(email: string): Promise<{
   return null;
 }
 
+export function formatAuthError(err: unknown): string {
+  const code =
+    err && typeof err === 'object' && 'code' in err && typeof (err as { code?: unknown }).code === 'string'
+      ? (err as { code: string }).code
+      : '';
+  const raw = err instanceof Error ? err.message : String(err ?? '');
+
+  if (code === 'auth/email-already-in-use' || raw.includes('email-already-in-use')) {
+    return 'Cette adresse e-mail possède déjà un compte. Cliquez sur « Se connecter » ou sur « Mot de passe oublié ? ».';
+  }
+  if (code === 'auth/invalid-email' || raw.includes('invalid-email')) {
+    return 'Cette adresse e-mail ne semble pas valide. Vérifiez l’orthographe.';
+  }
+  if (code === 'auth/weak-password' || raw.includes('weak-password')) {
+    return 'Choisissez un mot de passe d’au moins 6 caractères.';
+  }
+  if (
+    code === 'auth/invalid-credential' ||
+    code === 'auth/wrong-password' ||
+    code === 'auth/user-not-found' ||
+    raw.includes('invalid-credential') ||
+    raw.includes('wrong-password') ||
+    raw.includes('user-not-found')
+  ) {
+    return 'E-mail ou mot de passe incorrect. Vérifiez vos informations ou créez un compte.';
+  }
+  if (code === 'auth/too-many-requests' || raw.includes('too-many-requests')) {
+    return 'Trop de tentatives. Patientez quelques instants avant de réessayer.';
+  }
+  if (code === 'auth/operation-not-allowed' || raw.includes('operation-not-allowed')) {
+    return 'La connexion par e-mail et mot de passe n’est pas encore activée dans Firebase. Utilisez Google en attendant ou activez « E-mail/Mot de passe » dans la console Firebase.';
+  }
+  if (code === 'auth/unauthorized-domain' || raw.includes('unauthorized-domain')) {
+    return 'Ce nom de domaine n’est pas encore autorisé dans Firebase (Authentication → Paramètres → Domaines autorisés).';
+  }
+  if (code === 'auth/network-request-failed' || raw.includes('network-request-failed')) {
+    return 'Connexion Internet instable. Vérifiez votre réseau puis réessayez.';
+  }
+  if (code === 'auth/popup-closed-by-user' || raw.includes('popup-closed-by-user')) {
+    return 'Fenêtre de connexion Google fermée avant la validation.';
+  }
+  if (code === 'auth/popup-blocked' || raw.includes('popup-blocked')) {
+    return 'Votre navigateur a bloqué la fenêtre Google. Autorisez les pop-ups ou utilisez votre e-mail et mot de passe.';
+  }
+  if (raw.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(raw) as { error?: string };
+      return parsed.error?.includes('Missing or insufficient permissions')
+        ? 'Accès refusé. Vérifiez que vous utilisez le bon onglet ou une adresse autorisée.'
+        : parsed.error || 'Connexion impossible pour le moment.';
+    } catch {
+      return 'Connexion impossible pour le moment.';
+    }
+  }
+  return raw || 'Connexion impossible pour le moment.';
+}
+
 export async function resolveProfileForFirebaseUser(
   fbUser: FirebaseUser,
   options: {
     portal?: 'buyer' | 'seller' | 'admin';
+    name?: string;
     phone?: string;
     buyerType?: BuyerType;
     zoneId?: string;
@@ -669,7 +733,7 @@ export async function resolveProfileForFirebaseUser(
 ): Promise<AuthUser | null> {
   const email = normalizeEmail(fbUser.email);
   if (!email) {
-    throw new Error('Votre compte Google ne fournit pas d’adresse e-mail.');
+    throw new Error('Votre compte ne fournit pas d’adresse e-mail.');
   }
 
   const userRef = doc(db, 'users', fbUser.uid);
@@ -686,9 +750,20 @@ export async function resolveProfileForFirebaseUser(
       await signOut(auth);
       throw new Error('Ce compte a été suspendu par l’équipe AGRI-D MARKET.');
     }
+    // Sync emailVerified flag if user recently confirmed their email address
+    if (fbUser.emailVerified && !existing.emailVerified) {
+      try {
+        await updateDoc(userRef, {
+          emailVerified: true,
+          updatedAt: serverTimestamp(),
+        });
+        existing.emailVerified = true;
+      } catch {
+        // Non-blocking sync
+      }
+    }
     if (options.portal === 'admin' && existing.role !== 'admin') {
-      // Check if an admin invited them after they previously signed up
-      if (isBootstrappedAdminEmail(email)) {
+      if (fbUser.emailVerified && isBootstrappedAdminEmail(email)) {
         await updateDoc(userRef, { role: 'admin', updatedAt: serverTimestamp() });
         return { ...existing, role: 'admin' };
       }
@@ -711,9 +786,9 @@ export async function resolveProfileForFirebaseUser(
     return null;
   }
 
-  // First-time Google sign-in — decide role securely
-  const invited = await resolveInvitedTeamDoc(email);
-  const isOwnerAdmin = isBootstrappedAdminEmail(email);
+  // First-time sign-in / registration — admin elevation strictly requires a verified email
+  const invited = fbUser.emailVerified ? await resolveInvitedTeamDoc(email) : null;
+  const isOwnerAdmin = fbUser.emailVerified && isBootstrappedAdminEmail(email);
 
   let assignedRole: UserRole;
   if (isOwnerAdmin || invited) {
@@ -721,7 +796,9 @@ export async function resolveProfileForFirebaseUser(
   } else if (options.portal === 'admin') {
     await signOut(auth);
     throw new Error(
-      'Accès réservé à l’équipe AGRI-D MARKET. Votre adresse e-mail doit d’abord être ajoutée par l’administrateur dans Nos équipes.'
+      fbUser.emailVerified
+        ? 'Accès réservé à l’équipe AGRI-D MARKET. Votre adresse e-mail doit d’abord être ajoutée par l’administrateur dans Nos équipes.'
+        : 'Accès Équipe Pro réservé aux adresses e-mail vérifiées. Utilisez Google pour vous connecter au Desk Équipe.'
     );
   } else if (options.portal === 'seller') {
     assignedRole = 'seller';
@@ -731,7 +808,10 @@ export async function resolveProfileForFirebaseUser(
 
   const displayName =
     cleanStr(
-      (invited?.data.name as string | undefined) || fbUser.displayName || email.split('@')[0],
+      options.name ||
+        (invited?.data.name as string | undefined) ||
+        fbUser.displayName ||
+        email.split('@')[0],
       100
     ) || 'Utilisateur';
 
@@ -794,6 +874,109 @@ export async function signInWithGoogleForPortal(options: {
   return { user };
 }
 
+export async function registerWithEmailPassword(options: {
+  portal: 'buyer' | 'seller';
+  name: string;
+  email: string;
+  password: string;
+  phone?: string;
+  buyerType?: BuyerType;
+  zoneId?: string;
+}): Promise<{ user: AuthUser; verificationEmailSent: boolean }> {
+  const cleanName = cleanStr(options.name, 100);
+  const cleanEmail = normalizeEmail(options.email);
+  if (!cleanName) {
+    throw new Error('Indiquez votre nom ou le nom de votre boutique.');
+  }
+  if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    throw new Error('Indiquez une adresse e-mail valide.');
+  }
+  if (!options.password || options.password.length < 6) {
+    throw new Error('Votre mot de passe doit contenir au moins 6 caractères.');
+  }
+
+  const credential = await createUserWithEmailAndPassword(auth, cleanEmail, options.password);
+  try {
+    await updateProfile(credential.user, { displayName: cleanName });
+  } catch {
+    // Non-blocking profile displayName update
+  }
+
+  const user = await resolveProfileForFirebaseUser(credential.user, {
+    portal: options.portal,
+    name: cleanName,
+    phone: options.phone,
+    buyerType: options.buyerType,
+    zoneId: options.zoneId,
+    createIfMissing: true,
+  });
+
+  if (!user) {
+    throw new Error('Votre compte a été créé mais le profil n’a pas pu être chargé. Réessayez de vous connecter.');
+  }
+
+  let verificationEmailSent = false;
+  try {
+    await sendEmailVerification(credential.user);
+    verificationEmailSent = true;
+  } catch {
+    // Non-blocking: user can already use their account immediately and resend later
+  }
+
+  return { user, verificationEmailSent };
+}
+
+export async function signInWithEmailPassword(options: {
+  portal: 'buyer' | 'seller' | 'admin';
+  email: string;
+  password: string;
+}): Promise<{ user: AuthUser }> {
+  const cleanEmail = normalizeEmail(options.email);
+  if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    throw new Error('Indiquez une adresse e-mail valide.');
+  }
+  if (!options.password) {
+    throw new Error('Saisissez votre mot de passe.');
+  }
+
+  const credential = await signInWithEmailAndPassword(auth, cleanEmail, options.password);
+  const user = await resolveProfileForFirebaseUser(credential.user, {
+    portal: options.portal,
+    createIfMissing: options.portal !== 'admin',
+  });
+
+  if (!user) {
+    await signOut(auth);
+    throw new Error(
+      options.portal === 'admin'
+        ? 'Accès réservé à l’équipe AGRI-D MARKET.'
+        : 'Profil introuvable pour ce compte.'
+    );
+  }
+
+  return { user };
+}
+
+export async function requestPasswordReset(email: string): Promise<void> {
+  const cleanEmail = normalizeEmail(email);
+  if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    throw new Error('Indiquez une adresse e-mail valide.');
+  }
+  try {
+    await sendPasswordResetEmail(auth, cleanEmail);
+  } catch (err) {
+    const code =
+      err && typeof err === 'object' && 'code' in err && typeof (err as { code?: unknown }).code === 'string'
+        ? (err as { code: string }).code
+        : '';
+    // Do not reveal whether an email exists (anti-enumeration), only surface real config/network errors.
+    if (code === 'auth/user-not-found') {
+      return;
+    }
+    throw err;
+  }
+}
+
 export async function logoutAccount(): Promise<{ ok: boolean }> {
   await signOut(auth);
   return { ok: true };
@@ -820,10 +1003,32 @@ export async function resendVerificationEmail(): Promise<{
   alreadyVerified?: boolean;
   status: 'envoye' | 'simule' | 'erreur';
 }> {
-  if (auth.currentUser?.emailVerified) {
+  const current = auth.currentUser;
+  if (!current) {
+    throw new Error('Connectez-vous pour renvoyer le lien de confirmation.');
+  }
+  try {
+    await reload(current);
+  } catch {
+    // Ignore transient reload error
+  }
+  if (current.emailVerified) {
+    try {
+      await updateDoc(doc(db, 'users', current.uid), {
+        emailVerified: true,
+        updatedAt: serverTimestamp(),
+      });
+    } catch {
+      // Non-blocking
+    }
     return { ok: true, alreadyVerified: true, status: 'envoye' };
   }
-  return { ok: true, status: 'simule' };
+  try {
+    await sendEmailVerification(current);
+    return { ok: true, status: 'envoye' };
+  } catch {
+    return { ok: false, status: 'erreur' };
+  }
 }
 
 // ── Buyer Orders ──
