@@ -5,6 +5,7 @@ import {
   Download,
   Eye,
   EyeOff,
+  FileSpreadsheet,
   Image as ImageIcon,
   LayoutDashboard,
   LogOut,
@@ -59,8 +60,9 @@ import { EmailAutomationPanel } from './EmailAutomationPanel';
 import { AdminUsersPanel } from './AdminUsersPanel';
 import { AdminOrderEditModal } from './AdminOrderEditModal';
 import { AdminOrderTrackingForm } from './AdminOrderTrackingForm';
+import { AdminReportsPanel } from './AdminReportsPanel';
 
-export type TeamTab = 'overview' | 'orders' | 'products' | 'cover' | 'users' | 'team' | 'emails' | 'settings';
+export type TeamTab = 'overview' | 'orders' | 'products' | 'cover' | 'users' | 'team' | 'emails' | 'reports' | 'settings';
 
 interface SellerDashboardProps {
   initialTab?: TeamTab;
@@ -194,6 +196,7 @@ export function SellerDashboard({
     if (t === 'cover') return canCover;
     if (t === 'users') return canUsers;
     if (t === 'emails') return canEmails;
+    if (t === 'reports') return owner || canUsers || (canOrders && canCosts);
     return owner; // 'team' & 'settings' are Owner-only
   };
 
@@ -201,7 +204,7 @@ export function SellerDashboard({
 
   useEffect(() => {
     setTab(isTabAllowed(initialTab) ? initialTab : 'overview');
-  }, [initialTab, tabRequestKey, owner, canOrders, canProducts, canCover, canUsers, canEmails]);
+  }, [initialTab, tabRequestKey, owner, canOrders, canProducts, canCover, canUsers, canEmails, canCosts]);
   const [productSearch, setProductSearch] = useState('');
   const [orderFilter, setOrderFilter] = useState<'all' | OrderStatus>('all');
   const [productModalOpen, setProductModalOpen] = useState(false);
@@ -254,6 +257,8 @@ export function SellerDashboard({
   }, [orders, orderFilter]);
 
   const metrics = useMemo(() => {
+    const floorMap = new Map<string, number>();
+    products.forEach((p) => floorMap.set(p.id, p.floorPrice || 0));
     const activeOrders = orders.filter((o) => o.status !== 'annulee');
     const revenue = activeOrders.reduce(
       (sum, o) => sum + (o.negotiatedTotal ?? o.estimatedTotal),
@@ -264,7 +269,11 @@ export function SellerDashboard({
     ).length;
     const totalSupplierCost = activeOrders.reduce(
       (sum, o) =>
-        sum + o.items.reduce((s, item) => s + item.floorPrice * item.quantity, 0),
+        sum +
+        o.items.reduce((s, item) => {
+          const unitFloor = item.floorPrice > 0 ? item.floorPrice : floorMap.get(item.productId) ?? 0;
+          return s + unitFloor * item.quantity;
+        }, 0),
       0
     );
     const grossMargin = Math.max(0, revenue - totalSupplierCost);
@@ -334,6 +343,7 @@ export function SellerDashboard({
       icon: UserCog,
     },
     { id: 'team', label: `Nos équipes (${teams.length})`, icon: Users },
+    { id: 'reports', label: 'Marges & Excel', icon: FileSpreadsheet },
     { id: 'emails', label: 'E-mails & Relances', icon: Mail },
     { id: 'settings', label: 'Site, WhatsApp & Zones', icon: Settings },
   ];
@@ -660,6 +670,27 @@ export function SellerDashboard({
                       >
                         <Users className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>Gérer nos équipes</span>
+                      </button>
+                    </div>
+                  ) : null}
+
+                  {owner || canUsers || (canOrders && canCosts) ? (
+                    <div className="rounded-lg border border-[#C8D8D0] bg-[#EBF1EE]/60 p-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                      <div>
+                        <h2 className="text-base font-semibold text-[#1F4A3A]">
+                          Tableaux Excel : Utilisateurs & Marges financières
+                        </h2>
+                        <p className="mt-1 text-xs leading-relaxed text-[#525C55]">
+                          Téléchargez vos classeurs <strong>.xlsx</strong> (importables dans Google Sheets) : répertoire des utilisateurs par catégorie et suivi des marges <strong>produits, livraisons et globales</strong> avec formules automatiques.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setTab('reports')}
+                        className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-md bg-[#1F4A3A] px-4 py-2 text-xs font-medium text-white hover:bg-[#16362A] whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        <FileSpreadsheet className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Ouvrir Marges & Excel</span>
                       </button>
                     </div>
                   ) : null}
@@ -1447,6 +1478,24 @@ export function SellerDashboard({
                   onCreateTeamMember={onCreateTeamMember}
                   onUpdateTeamMember={onUpdateTeamMember}
                   onDeleteTeamMember={onDeleteTeamMember}
+                />
+              ) : null}
+
+              {/* Financial Margins & Excel (.xlsx) Exports */}
+              {tab === 'reports' && (owner || canUsers || (canOrders && canCosts)) ? (
+                <AdminReportsPanel
+                  orders={orders}
+                  products={products}
+                  suppliers={suppliers}
+                  teams={teams}
+                  teamMembers={teamMembers}
+                  buyerCount={stats?.buyerCount ?? 0}
+                  sellerCount={stats?.sellerCount ?? 0}
+                  isOwner={owner}
+                  canUsers={canUsers}
+                  canOrders={canOrders}
+                  canCosts={canCosts}
+                  onToast={onToast}
                 />
               ) : null}
 

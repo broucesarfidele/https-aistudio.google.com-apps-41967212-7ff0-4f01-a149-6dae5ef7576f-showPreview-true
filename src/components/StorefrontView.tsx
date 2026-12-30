@@ -54,7 +54,14 @@ export function StorefrontView({
 }: StorefrontViewProps) {
   const [selectedCategory, setSelectedCategory] = useState<'Tous' | ProductCategory>('Tous');
   const [searchQuery, setSearchQuery] = useState('');
+  const [searchFocused, setSearchFocused] = useState(false);
   const [sortBy, setSortBy] = useState<SortOption>('featured');
+
+  const normalizeText = (value: string) =>
+    value
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase();
 
   const supplierMap = useMemo(() => {
     const map = new Map<string, SupplierZone>();
@@ -68,8 +75,38 @@ export function StorefrontView({
     [products]
   );
 
+  const matchesQuery = (product: Product, queryStr: string) => {
+    const tokens = normalizeText(queryStr.trim())
+      .split(/\s+/)
+      .filter(Boolean);
+    if (tokens.length === 0) return true;
+    const supplier = supplierMap.get(product.supplierId);
+    // Never search internalName/internalPhone so confidential info stays hidden
+    const haystack = normalizeText(
+      [
+        product.title,
+        product.category,
+        product.unitLabel,
+        product.description,
+        product.originNote,
+        product.variants.join(' '),
+        product.tag ?? '',
+        supplier?.zoneLabel ?? '',
+        supplier?.city ?? '',
+        supplier?.region ?? '',
+      ].join(' ')
+    );
+    return tokens.every((tok) => haystack.includes(tok));
+  };
+
+  const quickSearchResults = useMemo(() => {
+    const q = searchQuery.trim();
+    if (!q) return [];
+    return approvedProducts.filter((product) => matchesQuery(product, q));
+  }, [approvedProducts, searchQuery, supplierMap]);
+
   const filteredProducts = useMemo(() => {
-    const normalizedQuery = searchQuery.trim().toLowerCase();
+    const normalizedQuery = searchQuery.trim();
 
     const matches = approvedProducts.filter((product) => {
       if (selectedCategory !== 'Tous' && product.category !== selectedCategory) {
@@ -79,20 +116,7 @@ export function StorefrontView({
         return false;
       }
       if (normalizedQuery) {
-        const supplier = supplierMap.get(product.supplierId);
-        // Never search internalName/internalPhone so confidential info stays hidden
-        const haystack = [
-          product.title,
-          product.category,
-          product.unitLabel,
-          product.description,
-          product.originNote,
-          supplier?.zoneLabel ?? '',
-          supplier?.city ?? '',
-        ]
-          .join(' ')
-          .toLowerCase();
-        return haystack.includes(normalizedQuery);
+        return matchesQuery(product, normalizedQuery);
       }
       return true;
     });
@@ -139,8 +163,172 @@ export function StorefrontView({
 
   const generalWhatsappUrl = buildGeneralInquiryUrl(settings.centralWhatsappNumber);
 
+  const quickKeywords = ['Riz', 'Plantain', 'Igname', 'Tomate', 'Huile', 'Oignon'];
+
+  const handleDirectSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setSelectedCategory('Tous');
+    onChangeSupplierFilter('all');
+    setSearchFocused(false);
+    scrollToCatalogue();
+  };
+
+  const handleQuickKeyword = (term: string) => {
+    setSearchQuery(term);
+    setSelectedCategory('Tous');
+    onChangeSupplierFilter('all');
+    setSearchFocused(false);
+    scrollToCatalogue();
+  };
+
   return (
     <main>
+      {/* Prominent Direct Search Bar for instant product lookup */}
+      <section className="border-b border-[#E2E5E2] bg-white">
+        <div className="mx-auto max-w-[1200px] px-4 py-3.5 sm:px-6 lg:px-8">
+          <div className="relative">
+            <form
+              onSubmit={handleDirectSearchSubmit}
+              className="flex items-center gap-2"
+              role="search"
+              aria-label="Recherche directe sur AGRI-D MARKET"
+            >
+              <div className="relative flex-1">
+                <Search
+                  className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#1F4A3A]"
+                  aria-hidden="true"
+                />
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onFocus={() => setSearchFocused(true)}
+                  onBlur={() => {
+                    // Delay closing slightly so clicks on dropdown results register
+                    window.setTimeout(() => setSearchFocused(false), 180);
+                  }}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Rechercher un produit, une catégorie ou une zone (ex. riz, plantain, igname, Bouaké)..."
+                  className="min-h-[44px] w-full rounded-md border border-[#C8D8D0] bg-[#F8F9F8] pl-10 pr-10 py-2 text-sm text-[#141916] placeholder:text-[#6E7871] focus:border-[#1F4A3A] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1F4A3A]/20"
+                />
+                {searchQuery ? (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    aria-label="Effacer la recherche"
+                    className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-[#525C55] hover:bg-[#E2E5E2] hover:text-[#141916] cursor-pointer"
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                ) : null}
+              </div>
+              <button
+                type="submit"
+                className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-md bg-[#1F4A3A] px-4 sm:px-5 py-2 text-sm font-medium text-white transition-colors hover:bg-[#16362A] whitespace-nowrap cursor-pointer"
+              >
+                <Search className="h-4 w-4 sm:hidden" aria-hidden="true" />
+                <span className="hidden sm:inline">Rechercher</span>
+              </button>
+            </form>
+
+            {/* Instant Search Suggestions Dropdown */}
+            {searchFocused && searchQuery.trim().length > 0 ? (
+              <div className="absolute left-0 right-0 top-[calc(100%+6px)] z-30 overflow-hidden rounded-lg border border-[#E2E5E2] bg-white shadow-lg">
+                {quickSearchResults.length === 0 ? (
+                  <div className="px-4 py-4 text-center text-xs text-[#525C55]">
+                    Aucun produit trouvé pour «{' '}
+                    <span className="font-semibold text-[#141916]">{searchQuery.trim()}</span> ».{' '}
+                    <a
+                      href={generalWhatsappUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-medium text-[#1F4A3A] hover:underline"
+                    >
+                      Demander sur WhatsApp
+                    </a>
+                  </div>
+                ) : (
+                  <>
+                    <ul className="max-h-72 divide-y divide-[#EFF2F0] overflow-y-auto">
+                      {quickSearchResults.slice(0, 6).map((product) => {
+                        const sup = supplierMap.get(product.supplierId);
+                        const basePrice = normalizePriceTiers(product)[0]?.price ?? product.price;
+                        return (
+                          <li key={product.id}>
+                            <button
+                              type="button"
+                              onMouseDown={(e) => e.preventDefault()}
+                              onClick={() => {
+                                setSearchFocused(false);
+                                onSelectProduct(product);
+                              }}
+                              className="flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-[#F8F9F8] cursor-pointer"
+                            >
+                              <div className="h-11 w-11 shrink-0 overflow-hidden rounded bg-[#EFF2F0]">
+                                <ArtisanImage
+                                  src={product.imageUrl}
+                                  alt={product.imageAlt || product.title}
+                                  title={product.title}
+                                  category={product.category}
+                                  className="h-full w-full object-cover"
+                                />
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                <p className="truncate text-sm font-medium text-[#141916]">
+                                  {product.title}
+                                </p>
+                                <p className="truncate text-xs text-[#525C55]">
+                                  {product.category}
+                                  {sup?.city ? ` · ${sup.city}` : ''} · {product.unitLabel}
+                                </p>
+                              </div>
+                              <span className="shrink-0 font-mono text-xs font-semibold tabular-nums text-[#1F4A3A]">
+                                {formatFcfa(basePrice)}
+                              </span>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                    <button
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => {
+                        setSelectedCategory('Tous');
+                        onChangeSupplierFilter('all');
+                        setSearchFocused(false);
+                        scrollToCatalogue();
+                      }}
+                      className="flex w-full items-center justify-between border-t border-[#E2E5E2] bg-[#F8F9F8] px-4 py-2.5 text-xs font-medium text-[#1F4A3A] hover:bg-[#EBF1EE] cursor-pointer"
+                    >
+                      <span>
+                        Voir les {quickSearchResults.length} résultat
+                        {quickSearchResults.length > 1 ? 's' : ''} dans le catalogue
+                      </span>
+                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  </>
+                )}
+              </div>
+            ) : null}
+          </div>
+
+          {/* Quick Search Keywords */}
+          <div className="mt-2.5 flex items-center gap-2 overflow-x-auto pb-0.5 text-xs">
+            <span className="shrink-0 text-[#6E7871]">Recherches rapides :</span>
+            {quickKeywords.map((term) => (
+              <button
+                key={term}
+                type="button"
+                onClick={() => handleQuickKeyword(term)}
+                className="shrink-0 rounded border border-[#E2E5E2] bg-[#F8F9F8] px-2.5 py-0.5 text-xs font-medium text-[#525C55] transition-colors hover:border-[#1F4A3A] hover:bg-[#EBF1EE] hover:text-[#1F4A3A] whitespace-nowrap cursor-pointer"
+              >
+                {term}
+              </button>
+            ))}
+          </div>
+        </div>
+      </section>
+
       {/* Section 1: Storefront Hero — Clean Multi-Photo Composition (No English Signage) */}
       <section className="mx-auto max-w-[1200px] px-4 pt-8 pb-12 sm:px-6 lg:px-8 lg:pt-12 lg:pb-16">
         <div className="grid items-stretch gap-8 lg:grid-cols-12 lg:gap-12">
@@ -307,8 +495,18 @@ export function StorefrontView({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Riz, plantain, igname, tomate..."
-                className="min-h-[40px] w-full rounded-md border border-[#E2E5E2] bg-white pl-9 pr-3 py-2 text-sm text-[#141916] placeholder:text-[#6E7871] focus:border-[#1F4A3A] focus:outline-none focus:ring-1 focus:ring-[#1F4A3A]"
+                className="min-h-[40px] w-full rounded-md border border-[#E2E5E2] bg-white pl-9 pr-8 py-2 text-sm text-[#141916] placeholder:text-[#6E7871] focus:border-[#1F4A3A] focus:outline-none focus:ring-1 focus:ring-[#1F4A3A]"
               />
+              {searchQuery ? (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Effacer la recherche"
+                  className="absolute right-2 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-[#525C55] hover:bg-[#EFF2F0] cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              ) : null}
             </label>
 
             <label className="block">

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Pencil, Plus, Power, Search, Trash2, X } from 'lucide-react';
+import { Download, Pencil, Plus, Power, Search, Trash2, X } from 'lucide-react';
 import type { AuthUser, BuyerType, SupplierZone } from '../types/marketplace';
 import {
   createAdminUser,
@@ -7,6 +7,7 @@ import {
   fetchAdminUsers,
   updateAdminUser,
 } from '../utils/api';
+import { downloadUsersExcelReport } from '../utils/excelExport';
 import { formatDateFr } from '../utils/format';
 
 interface AdminUsersPanelProps {
@@ -228,14 +229,31 @@ export function AdminUsersPanel({
               {buyerCount} acheteur(s) · {sellerCount} vendeur(s). Modifiez, suspendez ou supprimez définitivement un compte à tout moment.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => setShowCreate((prev) => !prev)}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md bg-[#1F4A3A] px-4 py-1.5 text-xs font-medium text-white hover:bg-[#16362A] whitespace-nowrap cursor-pointer"
-          >
-            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Ajouter un compte</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                downloadUsersExcelReport({
+                  users,
+                  suppliers,
+                  includeTeam: false,
+                });
+                onToast(`Export Excel téléchargé (${users.length} compte(s) classés par catégorie).`);
+              }}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-[#1F4A3A] bg-white px-3.5 py-1.5 text-xs font-medium text-[#1F4A3A] hover:bg-[#EBF1EE] whitespace-nowrap cursor-pointer"
+            >
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Export Excel</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowCreate((prev) => !prev)}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md bg-[#1F4A3A] px-4 py-1.5 text-xs font-medium text-white hover:bg-[#16362A] whitespace-nowrap cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Ajouter un compte</span>
+            </button>
+          </div>
         </div>
 
         {showCreate ? (
