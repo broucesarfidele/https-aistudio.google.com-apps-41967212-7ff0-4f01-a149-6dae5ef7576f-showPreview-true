@@ -14,16 +14,24 @@ import {
   matchPolePreset,
   type AdminStats,
   type AuthUser,
+  type BuyerType,
+  type SupplierZone,
   type TeamGroup,
   type TeamPermissionKey,
   type TeamPermissions,
 } from '../types/marketplace';
-import { isOwnerUser, normalizePermissions } from '../utils/api';
+import {
+  changeCurrentUserPassword,
+  isOwnerUser,
+  normalizePermissions,
+  requestPasswordReset,
+} from '../utils/api';
 
 interface TeamManagementPanelProps {
   currentUser: AuthUser;
   teams: TeamGroup[];
   teamMembers: AuthUser[];
+  suppliers?: SupplierZone[];
   stats: AdminStats | null;
   onCreateTeam: (payload: { name: string; description?: string }) => Promise<void>;
   onUpdateTeam: (id: string, payload: { name: string; description?: string }) => Promise<void>;
@@ -43,20 +51,26 @@ interface TeamManagementPanelProps {
       name?: string;
       email?: string;
       phone?: string;
+      role?: 'buyer' | 'seller' | 'admin';
+      buyerType?: BuyerType;
+      zoneId?: string;
       teamId?: string;
       position?: string;
       permissions?: TeamPermissions;
       isActive?: boolean;
-      newPassword?: string;
+      emailVerified?: boolean;
+      emailOptIn?: boolean;
     }
   ) => Promise<void>;
   onDeleteTeamMember: (id: string) => Promise<void>;
+  onToast?: (message: string) => void;
 }
 
 export function TeamManagementPanel({
   currentUser,
   teams,
   teamMembers,
+  suppliers = [],
   stats,
   onCreateTeam,
   onUpdateTeam,
@@ -64,6 +78,7 @@ export function TeamManagementPanel({
   onCreateTeamMember,
   onUpdateTeamMember,
   onDeleteTeamMember,
+  onToast,
 }: TeamManagementPanelProps) {
   const [selectedTeamFilter, setSelectedTeamFilter] = useState<'all' | 'unassigned' | string>('all');
 
@@ -103,7 +118,16 @@ export function TeamManagementPanel({
   const [editPermissions, setEditPermissions] = useState<TeamPermissions>({
     ...DEFAULT_COLLABORATOR_PERMISSIONS,
   });
+  const [editRole, setEditRole] = useState<'buyer' | 'seller' | 'admin'>('admin');
+  const [editBuyerType, setEditBuyerType] = useState<BuyerType>('particulier');
+  const [editZoneId, setEditZoneId] = useState('');
+  const [editActive, setEditActive] = useState(true);
+  const [editVerified, setEditVerified] = useState(false);
+  const [editOptIn, setEditOptIn] = useState(true);
   const [editNewPassword, setEditNewPassword] = useState('');
+  const [passwordBusy, setPasswordBusy] = useState(false);
+  const [passwordNotice, setPasswordNotice] = useState('');
+  const [passwordError, setPasswordError] = useState('');
   const [editBusy, setEditBusy] = useState(false);
   const [editError, setEditError] = useState('');
   const [confirmDeleteMemberId, setConfirmDeleteMemberId] = useState<string | null>(null);
@@ -210,6 +234,9 @@ export function TeamManagementPanel({
     setEditName(member.name);
     setEditEmail(member.email);
     setEditPhone(member.phone);
+    setEditRole(member.role);
+    setEditBuyerType(member.buyerType ?? 'particulier');
+    setEditZoneId(member.zoneId ?? suppliers[0]?.id ?? '');
     setEditTeamId(member.teamId ?? '');
     setEditPosition(member.position ?? '');
     setEditPermissions(
@@ -217,7 +244,12 @@ export function TeamManagementPanel({
         ? { ...OWNER_PERMISSIONS }
         : normalizePermissions(member.permissions)
     );
+    setEditActive(member.isActive !== false);
+    setEditVerified(Boolean(member.emailVerified));
+    setEditOptIn(member.emailOptIn !== false);
     setEditNewPassword('');
+    setPasswordNotice('');
+    setPasswordError('');
     setEditError('');
     setConfirmDeleteMemberInModal(false);
   };
@@ -241,21 +273,65 @@ export function TeamManagementPanel({
     if (!editingMember) return;
     setEditError('');
     setEditBusy(true);
+    const editingIsOwner = isOwnerUser(editingMember);
+    const editingIsInvite = editingMember.id.startsWith('invite_');
+    const editingIsSelf = editingMember.id === currentUser.id;
     try {
       await onUpdateTeamMember(editingMember.id, {
         name: editName.trim(),
         email: editEmail.trim(),
         phone: editPhone.trim(),
-        teamId: editTeamId,
-        position: editPosition.trim(),
-        ...(isOwnerUser(editingMember) ? {} : { permissions: editPermissions }),
-        newPassword: editNewPassword || undefined,
+        ...(editingIsOwner || editingIsInvite
+          ? {
+              teamId: editTeamId,
+              position: editPosition.trim(),
+              ...(editingIsInvite ? { permissions: editPermissions, isActive: editActive } : { emailOptIn: editOptIn }),
+            }
+          : {
+              role: editRole,
+              ...(editRole === 'buyer'
+                ? { buyerType: editBuyerType }
+                : editRole === 'seller'
+                ? { zoneId: editZoneId }
+                : {
+                    teamId: editTeamId,
+                    position: editPosition.trim(),
+                    permissions: editPermissions,
+                  }),
+              ...(!editingIsSelf ? { isActive: editActive } : {}),
+              emailVerified: editVerified,
+              emailOptIn: editOptIn,
+            }),
       });
       setEditingMember(null);
     } catch (err) {
       setEditError(err instanceof Error ? err.message : 'Modification impossible.');
     } finally {
       setEditBusy(false);
+    }
+  };
+
+  const handlePasswordAction = async () => {
+    if (!editingMember) return;
+    setPasswordError('');
+    setPasswordNotice('');
+    setPasswordBusy(true);
+    try {
+      if (editingMember.id === currentUser.id) {
+        await changeCurrentUserPassword(editNewPassword);
+        setEditNewPassword('');
+        setPasswordNotice('Votre mot de passe a été modifié avec succès.');
+        onToast?.('Votre mot de passe a été mis à jour.');
+      } else {
+        const targetEmail = (editEmail || editingMember.email).trim();
+        await requestPasswordReset(targetEmail);
+        setPasswordNotice(`Lien de réinitialisation envoyé à ${targetEmail} (si le compte existe).`);
+        onToast?.(`Lien de réinitialisation envoyé à ${targetEmail}.`);
+      }
+    } catch (err) {
+      setPasswordError(err instanceof Error ? err.message : 'Action impossible.');
+    } finally {
+      setPasswordBusy(false);
     }
   };
 
@@ -460,6 +536,7 @@ export function TeamManagementPanel({
               const isActive = member.isActive !== false;
               const isSelf = member.id === currentUser.id;
               const memberIsOwner = isOwnerUser(member);
+              const isPendingInvite = member.id.startsWith('invite_');
               const memberPerms = normalizePermissions(member.permissions);
               const activePermLabels = TEAM_PERMISSION_META.filter((p) => memberPerms[p.key]).map(
                 (p) => p.label
@@ -482,6 +559,11 @@ export function TeamManagementPanel({
                       {memberIsOwner ? (
                         <span className="inline-flex rounded border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-900">
                           Propriétaire · Accès complet
+                        </span>
+                      ) : null}
+                      {isPendingInvite ? (
+                        <span className="inline-flex rounded border border-sky-200 bg-sky-50 px-2 py-0.5 text-[10px] font-medium text-sky-900">
+                          En attente de 1re connexion
                         </span>
                       ) : null}
                       <span
@@ -740,13 +822,20 @@ export function TeamManagementPanel({
           onClick={() => setEditingMember(null)}
         >
           <div
-            className="w-full max-w-lg rounded-lg bg-white p-6 shadow-2xl"
+            className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-lg bg-white p-6 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b border-[#E2E5E2] pb-3">
-              <h3 className="font-display text-xl text-[#141916]">
-                Modifier {editingMember.name}
-              </h3>
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="font-display text-xl text-[#141916]">
+                  Modifier {editingMember.name}
+                </h3>
+                {editingMember.id.startsWith('invite_') ? (
+                  <span className="inline-flex rounded border border-sky-200 bg-sky-50 px-2 py-0.5 text-[10px] font-medium text-sky-900">
+                    En attente de 1re connexion
+                  </span>
+                ) : null}
+              </div>
               <button
                 type="button"
                 onClick={() => setEditingMember(null)}
@@ -782,6 +871,11 @@ export function TeamManagementPanel({
                     onChange={(e) => setEditEmail(e.target.value)}
                     className="mt-1 min-h-[40px] w-full rounded-md border border-[#E2E5E2] px-3 py-2 text-sm focus:border-[#1F4A3A] focus:outline-none"
                   />
+                  <p className="mt-1 text-[11px] text-[#6E7871]">
+                    {editingMember.id.startsWith('invite_')
+                      ? 'Met à jour l’adresse e-mail autorisée pour la première connexion.'
+                      : 'Met à jour l’e-mail de contact du profil (l’identifiant de connexion reste inchangé).'}
+                  </p>
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-[#141916]">
@@ -795,51 +889,184 @@ export function TeamManagementPanel({
                   />
                 </div>
               </div>
-              <div className="grid gap-3.5 sm:grid-cols-2">
+
+              {!isOwnerUser(editingMember) && !editingMember.id.startsWith('invite_') ? (
                 <div>
                   <label className="block text-xs font-medium text-[#141916]">
-                    Équipe / pôle
+                    Rôle du compte
                   </label>
                   <select
-                    value={editTeamId}
-                    onChange={(e) => setEditTeamId(e.target.value)}
+                    value={editRole}
+                    onChange={(e) => setEditRole(e.target.value as 'buyer' | 'seller' | 'admin')}
+                    className="mt-1 min-h-[40px] w-full rounded-md border border-[#E2E5E2] bg-white px-3 py-2 text-sm focus:border-[#1F4A3A] focus:outline-none"
+                  >
+                    <option value="admin">Équipe Pro / Collaborateur</option>
+                    <option value="buyer">Acheteur</option>
+                    <option value="seller">Vendeur</option>
+                  </select>
+                </div>
+              ) : null}
+
+              {editRole === 'buyer' && !isOwnerUser(editingMember) && !editingMember.id.startsWith('invite_') ? (
+                <div>
+                  <label className="block text-xs font-medium text-[#141916]">
+                    Profil acheteur
+                  </label>
+                  <select
+                    value={editBuyerType}
+                    onChange={(e) => setEditBuyerType(e.target.value as BuyerType)}
+                    className="mt-1 min-h-[40px] w-full rounded-md border border-[#E2E5E2] bg-white px-3 py-2 text-sm focus:border-[#1F4A3A] focus:outline-none"
+                  >
+                    <option value="particulier">Particulier / Foyer</option>
+                    <option value="commercant">Commerçant / Grossiste</option>
+                    <option value="restaurant">Restaurant / Cantine</option>
+                  </select>
+                </div>
+              ) : editRole === 'seller' && !isOwnerUser(editingMember) && !editingMember.id.startsWith('invite_') ? (
+                <div>
+                  <label className="block text-xs font-medium text-[#141916]">
+                    Zone vendeur
+                  </label>
+                  <select
+                    value={editZoneId}
+                    onChange={(e) => setEditZoneId(e.target.value)}
                     className="mt-1 min-h-[40px] w-full rounded-md border border-[#E2E5E2] bg-white px-3 py-2 text-sm focus:border-[#1F4A3A] focus:outline-none"
                   >
                     <option value="">Non rattaché</option>
-                    {teams.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.name}
+                    {suppliers.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.zoneLabel}
                       </option>
                     ))}
                   </select>
                 </div>
-                <div>
-                  <label className="block text-xs font-medium text-[#141916]">
-                    Poste / fonction
-                  </label>
-                  <input
-                    type="text"
-                    value={editPosition}
-                    onChange={(e) => setEditPosition(e.target.value)}
-                    className="mt-1 min-h-[40px] w-full rounded-md border border-[#E2E5E2] px-3 py-2 text-sm focus:border-[#1F4A3A] focus:outline-none"
-                  />
+              ) : (
+                <div className="grid gap-3.5 sm:grid-cols-2">
+                  <div>
+                    <label className="block text-xs font-medium text-[#141916]">
+                      Équipe / pôle
+                    </label>
+                    <select
+                      value={editTeamId}
+                      onChange={(e) => setEditTeamId(e.target.value)}
+                      className="mt-1 min-h-[40px] w-full rounded-md border border-[#E2E5E2] bg-white px-3 py-2 text-sm focus:border-[#1F4A3A] focus:outline-none"
+                    >
+                      <option value="">Non rattaché</option>
+                      {teams.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-[#141916]">
+                      Poste / fonction
+                    </label>
+                    <input
+                      type="text"
+                      value={editPosition}
+                      onChange={(e) => setEditPosition(e.target.value)}
+                      className="mt-1 min-h-[40px] w-full rounded-md border border-[#E2E5E2] px-3 py-2 text-sm focus:border-[#1F4A3A] focus:outline-none"
+                    />
+                  </div>
                 </div>
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-[#141916]">
-                  Nouveau mot de passe (laisser vide pour conserver)
-                </label>
-                <input
-                  type="password"
-                  minLength={8}
-                  value={editNewPassword}
-                  onChange={(e) => setEditNewPassword(e.target.value)}
-                  placeholder="Min. 8 caractères"
-                  className="mt-1 min-h-[40px] w-full rounded-md border border-[#E2E5E2] px-3 py-2 text-sm focus:border-[#1F4A3A] focus:outline-none"
-                />
+              )}
+
+              <div className="space-y-2 rounded-md border border-[#E2E5E2] bg-[#F8F9F8] p-3 text-xs">
+                {!isOwnerUser(editingMember) && editingMember.id !== currentUser.id ? (
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={editActive}
+                      onChange={(e) => setEditActive(e.target.checked)}
+                      className="h-3.5 w-3.5 rounded text-[#1F4A3A]"
+                    />
+                    <span>Compte actif (autorisé à se connecter)</span>
+                  </label>
+                ) : null}
+                {!editingMember.id.startsWith('invite_') ? (
+                  <>
+                    {!isOwnerUser(editingMember) ? (
+                      <label className="flex items-center gap-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={editVerified}
+                          onChange={(e) => setEditVerified(e.target.checked)}
+                          className="h-3.5 w-3.5 rounded text-[#1F4A3A]"
+                        />
+                        <span>Adresse e-mail vérifiée</span>
+                      </label>
+                    ) : null}
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={editOptIn}
+                        onChange={(e) => setEditOptIn(e.target.checked)}
+                        className="h-3.5 w-3.5 rounded text-[#1F4A3A]"
+                      />
+                      <span>Abonné aux e-mails de rappel automatique</span>
+                    </label>
+                  </>
+                ) : null}
               </div>
 
-              {!isOwnerUser(editingMember) ? (
+              {/* Password section */}
+              <div className="rounded-md border border-[#E2E5E2] bg-[#F8F9F8] p-3.5 space-y-2">
+                {editingMember.id === currentUser.id ? (
+                  <>
+                    <label className="block text-xs font-medium text-[#141916]">
+                      Changer mon mot de passe
+                    </label>
+                    <div className="flex flex-col gap-2 sm:flex-row">
+                      <input
+                        type="password"
+                        value={editNewPassword}
+                        onChange={(e) => setEditNewPassword(e.target.value)}
+                        placeholder="Min. 6 caractères"
+                        className="min-h-[38px] flex-1 rounded-md border border-[#E2E5E2] bg-white px-3 py-1.5 text-sm focus:border-[#1F4A3A] focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        disabled={passwordBusy || editNewPassword.length < 6}
+                        onClick={() => {
+                          void handlePasswordAction();
+                        }}
+                        className="min-h-[38px] shrink-0 rounded-md border border-[#1F4A3A] bg-white px-3.5 py-1.5 text-xs font-medium text-[#1F4A3A] hover:bg-[#EBF1EE] disabled:opacity-60 cursor-pointer"
+                      >
+                        {passwordBusy ? 'Mise à jour...' : 'Mettre à jour'}
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                      <p className="text-xs font-medium text-[#141916]">Mot de passe</p>
+                      <p className="text-[11px] text-[#525C55]">
+                        Envoie un lien sécurisé pour créer ou réinitialiser le mot de passe.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={passwordBusy || !editEmail.trim()}
+                      onClick={() => {
+                        void handlePasswordAction();
+                      }}
+                      className="min-h-[36px] shrink-0 rounded-md border border-[#1F4A3A] bg-white px-3 py-1.5 text-xs font-medium text-[#1F4A3A] hover:bg-[#EBF1EE] disabled:opacity-60 cursor-pointer"
+                    >
+                      {passwordBusy ? 'Envoi...' : 'Envoyer un lien'}
+                    </button>
+                  </div>
+                )}
+                {passwordNotice ? (
+                  <p className="text-[11px] font-medium text-[#1F4A3A]">{passwordNotice}</p>
+                ) : null}
+                {passwordError ? (
+                  <p className="text-[11px] font-medium text-red-700">{passwordError}</p>
+                ) : null}
+              </div>
+
+              {!isOwnerUser(editingMember) && (editRole === 'admin' || editingMember.id.startsWith('invite_')) ? (
                 <div className="rounded-md border border-[#E2E5E2] bg-[#F8F9F8] p-3.5">
                   <div className="flex flex-col gap-2">
                     <p className="text-xs font-semibold text-[#141916]">
@@ -881,11 +1108,11 @@ export function TeamManagementPanel({
                     ))}
                   </div>
                 </div>
-              ) : (
+              ) : isOwnerUser(editingMember) ? (
                 <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
                   Compte Propriétaire : dispose toujours de l’accès complet et ne peut pas être restreint ni supprimé.
                 </p>
-              )}
+              ) : null}
 
               {editError ? (
                 <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">

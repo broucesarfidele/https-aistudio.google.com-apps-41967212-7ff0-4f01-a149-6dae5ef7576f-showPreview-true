@@ -6,6 +6,7 @@ import {
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
+  updatePassword,
   updateProfile,
   type User as FirebaseUser,
 } from 'firebase/auth';
@@ -977,6 +978,30 @@ export async function requestPasswordReset(email: string): Promise<void> {
   }
 }
 
+export async function changeCurrentUserPassword(newPassword: string): Promise<void> {
+  const current = auth.currentUser;
+  if (!current) {
+    throw new Error('Connexion requise pour modifier votre mot de passe.');
+  }
+  if (!newPassword || newPassword.length < 6) {
+    throw new Error('Le nouveau mot de passe doit contenir au moins 6 caractères.');
+  }
+  try {
+    await updatePassword(current, newPassword);
+  } catch (err) {
+    const code =
+      err && typeof err === 'object' && 'code' in err && typeof (err as { code?: unknown }).code === 'string'
+        ? (err as { code: string }).code
+        : '';
+    if (code === 'auth/requires-recent-login') {
+      throw new Error(
+        'Par sécurité, déconnectez-vous puis reconnectez-vous avant de changer votre mot de passe.'
+      );
+    }
+    throw new Error(formatAuthError(err));
+  }
+}
+
 export async function logoutAccount(): Promise<{ ok: boolean }> {
   await signOut(auth);
   return { ok: true };
@@ -1406,7 +1431,7 @@ export async function fetchAdminOverview(currentUser?: AuthUser | null): Promise
             phone: String(inv.phone ?? ''),
             role: 'admin' as const,
             teamId: typeof inv.teamId === 'string' ? inv.teamId : undefined,
-            position: typeof inv.position === 'string' ? `${inv.position} (invité)` : 'Invitation en attente',
+            position: typeof inv.position === 'string' && inv.position.trim() ? inv.position.trim() : undefined,
             permissions:
               inv.permissions && typeof inv.permissions === 'object'
                 ? normalizePermissions(inv.permissions)
@@ -1979,7 +2004,7 @@ export async function createAdminTeamMember(payload: {
       phone: String(inviteDoc.phone ?? ''),
       role: 'admin',
       teamId: typeof inviteDoc.teamId === 'string' ? inviteDoc.teamId : undefined,
-      position: typeof inviteDoc.position === 'string' ? `${inviteDoc.position} (invité)` : 'Invitation en attente',
+      position: typeof inviteDoc.position === 'string' && inviteDoc.position.trim() ? inviteDoc.position.trim() : undefined,
       permissions: cleanPerms,
       isOwner: false,
       isActive: true,
@@ -1996,78 +2021,238 @@ export async function updateAdminTeamMember(
     name?: string;
     email?: string;
     phone?: string;
+    role?: 'buyer' | 'seller' | 'admin';
+    buyerType?: BuyerType;
+    zoneId?: string;
     teamId?: string;
     position?: string;
     permissions?: Partial<TeamPermissions>;
     isActive?: boolean;
-    newPassword?: string;
+    emailVerified?: boolean;
+    emailOptIn?: boolean;
   }
 ): Promise<{ member: AuthUser }> {
   if (id.startsWith('invite_')) {
-    const inviteId = id.slice('invite_'.length);
-    const ref = doc(db, 'teamInvites', inviteId);
-    const patch: Record<string, unknown> = { updatedAt: serverTimestamp() };
-    if (typeof payload.name === 'string') patch.name = cleanStr(payload.name, 100);
-    if (typeof payload.phone === 'string') patch.phone = cleanStr(payload.phone, 40);
-    if (typeof payload.teamId === 'string') {
-      patch.teamId = payload.teamId ? cleanStr(payload.teamId, 128) : deleteField();
-    }
-    if (typeof payload.position === 'string') {
-      patch.position = payload.position ? cleanStr(payload.position, 100) : deleteField();
-    }
-    if (payload.permissions) {
-      patch.permissions = sanitizePermissionsPayload(payload.permissions);
-    }
-    if (typeof payload.isActive === 'boolean') patch.isActive = payload.isActive;
+    const oldInviteId = id.slice('invite_'.length);
+    const oldRef = doc(db, 'teamInvites', oldInviteId);
     try {
-      await updateDoc(ref, patch);
-      const snap = await getDoc(ref);
-      const data = snap.data() as Record<string, unknown>;
+      const oldSnap = await getDoc(oldRef);
+      if (!oldSnap.exists()) {
+        throw new Error('Invitation introuvable.');
+      }
+      const existingData = oldSnap.data() as Record<string, unknown>;
+      const existingEmail = normalizeEmail(existingData.email);
+      const hasNewEmail = typeof payload.email === 'string';
+      const nextEmail = hasNewEmail ? normalizeEmail(payload.email) : existingEmail;
+      if (hasNewEmail && (!nextEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(nextEmail))) {
+        throw new Error('Indiquez une adresse e-mail valide.');
+      }
+
+      const nextName =
+        typeof payload.name === 'string' ? cleanStr(payload.name, 100) : String(existingData.name ?? '');
+      if (!nextName) {
+        throw new Error('Le nom du collaborateur est requis.');
+      }
+      const nextPhone =
+        typeof payload.phone === 'string' ? cleanStr(payload.phone, 40) : String(existingData.phone ?? '');
+      const nextTeamId =
+        typeof payload.teamId === 'string'
+          ? payload.teamId
+            ? cleanStr(payload.teamId, 128)
+            : undefined
+          : typeof existingData.teamId === 'string'
+          ? existingData.teamId
+          : undefined;
+      const nextPosition =
+        typeof payload.position === 'string'
+          ? payload.position
+            ? cleanStr(payload.position, 100)
+            : undefined
+          : typeof existingData.position === 'string'
+          ? existingData.position
+          : undefined;
+      const nextPermissions = payload.permissions
+        ? sanitizePermissionsPayload(payload.permissions)
+        : existingData.permissions && typeof existingData.permissions === 'object'
+        ? normalizePermissions(existingData.permissions)
+        : normalizePermissions(null);
+      const nextActive =
+        typeof payload.isActive === 'boolean' ? payload.isActive : existingData.isActive !== false;
+
+      if (nextEmail !== existingEmail) {
+        const newInviteId = await hashEmailKey(nextEmail);
+        const newRef = doc(db, 'teamInvites', newInviteId);
+        const existingTarget = await getDoc(newRef);
+        if (existingTarget.exists()) {
+          throw new Error('Une invitation existe déjà pour cette adresse e-mail.');
+        }
+        const newInviteDoc = stripUndefined({
+          id: newInviteId,
+          email: nextEmail,
+          name: nextName,
+          phone: nextPhone,
+          teamId: nextTeamId,
+          position: nextPosition,
+          permissions: nextPermissions,
+          isActive: nextActive,
+          invitedBy: auth.currentUser?.uid ?? String(existingData.invitedBy ?? ''),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        const batch = writeBatch(db);
+        batch.set(newRef, newInviteDoc);
+        batch.delete(oldRef);
+        await batch.commit();
+        return {
+          member: {
+            id: `invite_${newInviteId}`,
+            name: nextName,
+            email: nextEmail,
+            phone: nextPhone,
+            role: 'admin',
+            teamId: nextTeamId,
+            position: nextPosition,
+            permissions: nextPermissions,
+            isOwner: false,
+            isActive: nextActive,
+            emailVerified: false,
+            emailOptIn: true,
+            createdAt: toIsoDate(existingData.createdAt),
+          },
+        };
+      }
+
+      const patch: Record<string, unknown> = { updatedAt: serverTimestamp() };
+      if (typeof payload.name === 'string') patch.name = nextName;
+      if (typeof payload.phone === 'string') patch.phone = nextPhone;
+      if (typeof payload.teamId === 'string') {
+        patch.teamId = nextTeamId ?? deleteField();
+      }
+      if (typeof payload.position === 'string') {
+        patch.position = nextPosition ?? deleteField();
+      }
+      if (payload.permissions) {
+        patch.permissions = nextPermissions;
+      }
+      if (typeof payload.isActive === 'boolean') patch.isActive = nextActive;
+
+      await updateDoc(oldRef, patch);
       return {
         member: {
           id,
-          name: String(data.name ?? ''),
-          email: String(data.email ?? ''),
-          phone: String(data.phone ?? ''),
+          name: nextName,
+          email: existingEmail,
+          phone: nextPhone,
           role: 'admin',
-          teamId: typeof data.teamId === 'string' ? data.teamId : undefined,
-          position: typeof data.position === 'string' ? data.position : undefined,
-          permissions:
-            data.permissions && typeof data.permissions === 'object'
-              ? normalizePermissions(data.permissions)
-              : normalizePermissions(null),
+          teamId: nextTeamId,
+          position: nextPosition,
+          permissions: nextPermissions,
           isOwner: false,
-          isActive: data.isActive !== false,
+          isActive: nextActive,
           emailVerified: false,
           emailOptIn: true,
-          createdAt: toIsoDate(data.createdAt),
+          createdAt: toIsoDate(existingData.createdAt),
         },
       };
     } catch (err) {
-      handleFirestoreError(err, OperationType.UPDATE, `teamInvites/${inviteId}`);
+      if (
+        err instanceof Error &&
+        (err.message.includes('Invitation') ||
+          err.message.includes('adresse e-mail') ||
+          err.message.includes('nom du collaborateur'))
+      ) {
+        throw err;
+      }
+      handleFirestoreError(err, OperationType.UPDATE, `teamInvites/${oldInviteId}`);
     }
   }
 
   const ref = doc(db, 'users', id);
-  const patch: Record<string, unknown> = { updatedAt: serverTimestamp() };
-  if (typeof payload.name === 'string') patch.name = cleanStr(payload.name, 100);
-  if (typeof payload.email === 'string') patch.email = normalizeEmail(payload.email);
-  if (typeof payload.phone === 'string') patch.phone = cleanStr(payload.phone, 40);
-  if (typeof payload.teamId === 'string') {
-    patch.teamId = payload.teamId ? cleanStr(payload.teamId, 128) : deleteField();
-  }
-  if (typeof payload.position === 'string') {
-    patch.position = payload.position ? cleanStr(payload.position, 100) : deleteField();
-  }
-  if (payload.permissions) {
-    patch.permissions = sanitizePermissionsPayload(payload.permissions);
-  }
-  if (typeof payload.isActive === 'boolean') patch.isActive = payload.isActive;
   try {
+    const existingSnap = await getDoc(ref);
+    if (!existingSnap.exists()) {
+      throw new Error('Compte introuvable.');
+    }
+    const existingData = existingSnap.data() as Record<string, unknown>;
+    const isTargetOwner = BOOTSTRAPPED_ADMIN_EMAILS.includes(normalizeEmail(existingData.email));
+
+    const patch: Record<string, unknown> = { updatedAt: serverTimestamp() };
+    if (typeof payload.name === 'string') patch.name = cleanStr(payload.name, 100);
+    if (typeof payload.email === 'string') {
+      const nextEmail = normalizeEmail(payload.email);
+      if (!nextEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(nextEmail)) {
+        throw new Error('Indiquez une adresse e-mail valide.');
+      }
+      patch.email = nextEmail;
+    }
+    if (typeof payload.phone === 'string') patch.phone = cleanStr(payload.phone, 40);
+    if (typeof payload.emailVerified === 'boolean') patch.emailVerified = payload.emailVerified;
+    if (typeof payload.emailOptIn === 'boolean') patch.emailOptIn = payload.emailOptIn;
+
+    if (isTargetOwner) {
+      if (payload.role && payload.role !== 'admin') {
+        throw new Error('Le rôle d’un compte Propriétaire ne peut pas être retiré.');
+      }
+      if (payload.isActive === false) {
+        throw new Error('Un compte Propriétaire ne peut pas être suspendu.');
+      }
+      if (typeof payload.teamId === 'string') {
+        patch.teamId = payload.teamId ? cleanStr(payload.teamId, 128) : deleteField();
+      }
+      if (typeof payload.position === 'string') {
+        patch.position = payload.position ? cleanStr(payload.position, 100) : deleteField();
+      }
+    } else {
+      if (typeof payload.isActive === 'boolean') patch.isActive = payload.isActive;
+
+      if (payload.role === 'buyer') {
+        patch.role = 'buyer';
+        patch.buyerType = payload.buyerType ?? 'particulier';
+        if ('zoneId' in existingData) patch.zoneId = deleteField();
+        if ('teamId' in existingData) patch.teamId = deleteField();
+        if ('position' in existingData) patch.position = deleteField();
+        if ('permissions' in existingData) patch.permissions = deleteField();
+        if ('inviteId' in existingData) patch.inviteId = deleteField();
+      } else if (payload.role === 'seller') {
+        patch.role = 'seller';
+        if (typeof payload.zoneId === 'string') {
+          patch.zoneId = payload.zoneId ? cleanStr(payload.zoneId, 128) : deleteField();
+        }
+        if ('buyerType' in existingData) patch.buyerType = deleteField();
+        if ('teamId' in existingData) patch.teamId = deleteField();
+        if ('position' in existingData) patch.position = deleteField();
+        if ('permissions' in existingData) patch.permissions = deleteField();
+        if ('inviteId' in existingData) patch.inviteId = deleteField();
+      } else {
+        if (payload.role === 'admin') {
+          patch.role = 'admin';
+          if ('buyerType' in existingData) patch.buyerType = deleteField();
+          if ('zoneId' in existingData) patch.zoneId = deleteField();
+        }
+        if (typeof payload.teamId === 'string') {
+          patch.teamId = payload.teamId ? cleanStr(payload.teamId, 128) : deleteField();
+        }
+        if (typeof payload.position === 'string') {
+          patch.position = payload.position ? cleanStr(payload.position, 100) : deleteField();
+        }
+        if (payload.permissions) {
+          patch.permissions = sanitizePermissionsPayload(payload.permissions);
+        }
+      }
+    }
+
     await updateDoc(ref, patch);
     const snap = await getDoc(ref);
     return { member: mapUserDoc(snap.id, snap.data() as Record<string, unknown>) };
   } catch (err) {
+    if (
+      err instanceof Error &&
+      (err.message.includes('Propriétaire') ||
+        err.message.includes('introuvable') ||
+        err.message.includes('adresse e-mail'))
+    ) {
+      throw err;
+    }
     handleFirestoreError(err, OperationType.UPDATE, `users/${id}`);
   }
 }
@@ -2163,31 +2348,113 @@ export async function updateAdminUser(
     name?: string;
     email?: string;
     phone?: string;
-    role?: 'buyer' | 'seller';
+    role?: 'buyer' | 'seller' | 'admin';
     buyerType?: BuyerType;
     zoneId?: string;
+    teamId?: string;
+    position?: string;
+    permissions?: Partial<TeamPermissions>;
     emailVerified?: boolean;
     emailOptIn?: boolean;
     isActive?: boolean;
-    newPassword?: string;
   }
 ): Promise<{ user: AuthUser }> {
   const ref = doc(db, 'users', id);
-  const patch: Record<string, unknown> = { updatedAt: serverTimestamp() };
-  if (typeof payload.name === 'string') patch.name = cleanStr(payload.name, 100);
-  if (typeof payload.email === 'string') patch.email = normalizeEmail(payload.email);
-  if (typeof payload.phone === 'string') patch.phone = cleanStr(payload.phone, 40);
-  if (payload.role === 'buyer' || payload.role === 'seller') patch.role = payload.role;
-  if (payload.buyerType) patch.buyerType = payload.buyerType;
-  if (typeof payload.zoneId === 'string') patch.zoneId = payload.zoneId ? cleanStr(payload.zoneId, 128) : deleteField();
-  if (typeof payload.emailVerified === 'boolean') patch.emailVerified = payload.emailVerified;
-  if (typeof payload.emailOptIn === 'boolean') patch.emailOptIn = payload.emailOptIn;
-  if (typeof payload.isActive === 'boolean') patch.isActive = payload.isActive;
   try {
+    const existingSnap = await getDoc(ref);
+    if (!existingSnap.exists()) {
+      throw new Error('Compte introuvable.');
+    }
+    const existingData = existingSnap.data() as Record<string, unknown>;
+    const isTargetOwner = BOOTSTRAPPED_ADMIN_EMAILS.includes(normalizeEmail(existingData.email));
+
+    const patch: Record<string, unknown> = { updatedAt: serverTimestamp() };
+    if (typeof payload.name === 'string') patch.name = cleanStr(payload.name, 100);
+    if (typeof payload.email === 'string') {
+      const nextEmail = normalizeEmail(payload.email);
+      if (!nextEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(nextEmail)) {
+        throw new Error('Indiquez une adresse e-mail valide.');
+      }
+      patch.email = nextEmail;
+    }
+    if (typeof payload.phone === 'string') patch.phone = cleanStr(payload.phone, 40);
+    if (typeof payload.emailVerified === 'boolean') patch.emailVerified = payload.emailVerified;
+    if (typeof payload.emailOptIn === 'boolean') patch.emailOptIn = payload.emailOptIn;
+
+    if (isTargetOwner) {
+      if (payload.role && payload.role !== 'admin') {
+        throw new Error('Le rôle d’un compte Propriétaire ne peut pas être retiré.');
+      }
+      if (payload.isActive === false) {
+        throw new Error('Un compte Propriétaire ne peut pas être suspendu.');
+      }
+      if (typeof payload.teamId === 'string') {
+        patch.teamId = payload.teamId ? cleanStr(payload.teamId, 128) : deleteField();
+      }
+      if (typeof payload.position === 'string') {
+        patch.position = payload.position ? cleanStr(payload.position, 100) : deleteField();
+      }
+    } else {
+      if (typeof payload.isActive === 'boolean') patch.isActive = payload.isActive;
+
+      if (payload.role === 'buyer') {
+        patch.role = 'buyer';
+        patch.buyerType = payload.buyerType ?? 'particulier';
+        if ('zoneId' in existingData) patch.zoneId = deleteField();
+        if ('teamId' in existingData) patch.teamId = deleteField();
+        if ('position' in existingData) patch.position = deleteField();
+        if ('permissions' in existingData) patch.permissions = deleteField();
+        if ('inviteId' in existingData) patch.inviteId = deleteField();
+      } else if (payload.role === 'seller') {
+        patch.role = 'seller';
+        if (typeof payload.zoneId === 'string') {
+          patch.zoneId = payload.zoneId ? cleanStr(payload.zoneId, 128) : deleteField();
+        }
+        if ('buyerType' in existingData) patch.buyerType = deleteField();
+        if ('teamId' in existingData) patch.teamId = deleteField();
+        if ('position' in existingData) patch.position = deleteField();
+        if ('permissions' in existingData) patch.permissions = deleteField();
+        if ('inviteId' in existingData) patch.inviteId = deleteField();
+      } else if (payload.role === 'admin') {
+        patch.role = 'admin';
+        patch.permissions = sanitizePermissionsPayload(payload.permissions ?? {});
+        if ('buyerType' in existingData) patch.buyerType = deleteField();
+        if ('zoneId' in existingData) patch.zoneId = deleteField();
+        if (typeof payload.teamId === 'string') {
+          patch.teamId = payload.teamId ? cleanStr(payload.teamId, 128) : deleteField();
+        }
+        if (typeof payload.position === 'string') {
+          patch.position = payload.position ? cleanStr(payload.position, 100) : deleteField();
+        }
+      } else {
+        if (payload.buyerType) patch.buyerType = payload.buyerType;
+        if (typeof payload.zoneId === 'string') {
+          patch.zoneId = payload.zoneId ? cleanStr(payload.zoneId, 128) : deleteField();
+        }
+        if (typeof payload.teamId === 'string') {
+          patch.teamId = payload.teamId ? cleanStr(payload.teamId, 128) : deleteField();
+        }
+        if (typeof payload.position === 'string') {
+          patch.position = payload.position ? cleanStr(payload.position, 100) : deleteField();
+        }
+        if (payload.permissions) {
+          patch.permissions = sanitizePermissionsPayload(payload.permissions);
+        }
+      }
+    }
+
     await updateDoc(ref, patch);
     const snap = await getDoc(ref);
     return { user: mapUserDoc(snap.id, snap.data() as Record<string, unknown>) };
   } catch (err) {
+    if (
+      err instanceof Error &&
+      (err.message.includes('Propriétaire') ||
+        err.message.includes('introuvable') ||
+        err.message.includes('adresse e-mail'))
+    ) {
+      throw err;
+    }
     handleFirestoreError(err, OperationType.UPDATE, `users/${id}`);
   }
 }

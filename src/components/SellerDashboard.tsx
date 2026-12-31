@@ -26,6 +26,7 @@ import type {
   AdminStats,
   ApprovalStatus,
   AuthUser,
+  BuyerType,
   HeroCoverConfig,
   MarketplaceSettings,
   Order,
@@ -130,11 +131,15 @@ interface SellerDashboardProps {
       name?: string;
       email?: string;
       phone?: string;
+      role?: 'buyer' | 'seller' | 'admin';
+      buyerType?: BuyerType;
+      zoneId?: string;
       teamId?: string;
       position?: string;
       permissions?: TeamPermissions;
       isActive?: boolean;
-      newPassword?: string;
+      emailVerified?: boolean;
+      emailOptIn?: boolean;
     }
   ) => Promise<void>;
   onDeleteTeamMember: (id: string) => Promise<void>;
@@ -1455,11 +1460,18 @@ export function SellerDashboard({
                 </div>
               ) : null}
 
-              {/* Buyer & Seller Accounts Management */}
+              {/* Buyer, Seller & Team Accounts Management */}
               {tab === 'users' && canUsers ? (
                 <AdminUsersPanel
                   suppliers={suppliers}
+                  currentUser={currentUser}
+                  isOwner={owner}
+                  teams={teams}
+                  teamMembers={teamMembers}
                   canDelete={owner}
+                  onUpdateTeamMember={owner ? onUpdateTeamMember : undefined}
+                  onDeleteTeamMember={owner ? onDeleteTeamMember : undefined}
+                  onOpenTeamTab={owner ? () => setTab('team') : undefined}
                   onToast={onToast}
                   onDataChanged={onRefreshAdmin}
                 />
@@ -1471,6 +1483,7 @@ export function SellerDashboard({
                   currentUser={currentUser}
                   teams={teams}
                   teamMembers={teamMembers}
+                  suppliers={suppliers}
                   stats={stats}
                   onCreateTeam={onCreateTeam}
                   onUpdateTeam={onUpdateTeam}
@@ -1478,6 +1491,7 @@ export function SellerDashboard({
                   onCreateTeamMember={onCreateTeamMember}
                   onUpdateTeamMember={onUpdateTeamMember}
                   onDeleteTeamMember={onDeleteTeamMember}
+                  onToast={onToast}
                 />
               ) : null}
 

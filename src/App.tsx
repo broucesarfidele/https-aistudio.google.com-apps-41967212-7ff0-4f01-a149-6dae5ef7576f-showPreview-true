@@ -16,6 +16,7 @@ import type {
   AdminOverviewData,
   ApprovalStatus,
   AuthUser,
+  BuyerType,
   CartItem,
   CustomerDetails,
   MarketplaceSettings,
@@ -656,18 +657,24 @@ export default function App() {
       name?: string;
       email?: string;
       phone?: string;
+      role?: 'buyer' | 'seller' | 'admin';
+      buyerType?: BuyerType;
+      zoneId?: string;
       teamId?: string;
       position?: string;
       permissions?: TeamPermissions;
       isActive?: boolean;
-      newPassword?: string;
+      emailVerified?: boolean;
+      emailOptIn?: boolean;
     }
   ) => {
     const { member } = await updateAdminTeamMember(id, payload);
     if (currentUser?.role === 'admin') await refreshRoleData(currentUser);
     if (id === currentUser?.id) setCurrentUser(member);
     showToast(
-      payload.isActive === false
+      payload.role && payload.role !== 'admin'
+        ? `${member.name} déplacé vers ${payload.role === 'seller' ? 'Vendeurs' : 'Acheteurs'}.`
+        : payload.isActive === false
         ? `Compte suspendu : ${member.name}.`
         : payload.isActive === true
         ? `Compte réactivé : ${member.name}.`
