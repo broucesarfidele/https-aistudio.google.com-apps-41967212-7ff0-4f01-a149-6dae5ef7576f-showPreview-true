@@ -9,7 +9,13 @@ import type {
 } from '../types/marketplace';
 import type { AuthPortalTab } from './AuthPortalView';
 import { PRODUCT_CATEGORIES } from '../data/seedData';
-import { formatFcfa, formatWeight, normalizePriceTiers } from '../utils/format';
+import {
+  formatFcfa,
+  formatPricePerKg,
+  formatWeight,
+  getPricePerKg,
+  normalizePriceTiers,
+} from '../utils/format';
 import {
   buildGeneralInquiryUrl,
   buildProductNegotiationUrl,
@@ -17,7 +23,7 @@ import {
 import { ArtisanImage } from './ArtisanImage';
 import { HeroCoverSlideshow } from './HeroCoverSlideshow';
 
-type SortOption = 'featured' | 'price-asc' | 'price-desc' | 'newest';
+type SortOption = 'featured' | 'price-kg-asc' | 'price-asc' | 'price-desc' | 'newest';
 
 interface StorefrontViewProps {
   settings: MarketplaceSettings;
@@ -122,7 +128,15 @@ export function StorefrontView({
     });
 
     const sorted = [...matches];
-    if (sortBy === 'price-asc') {
+    if (sortBy === 'price-kg-asc') {
+      sorted.sort((a, b) => {
+        const aBase = normalizePriceTiers(a)[0]?.price ?? a.price;
+        const bBase = normalizePriceTiers(b)[0]?.price ?? b.price;
+        const aKg = getPricePerKg(aBase, a.weightKg) ?? Number.POSITIVE_INFINITY;
+        const bKg = getPricePerKg(bBase, b.weightKg) ?? Number.POSITIVE_INFINITY;
+        return aKg - bKg;
+      });
+    } else if (sortBy === 'price-asc') {
       sorted.sort((a, b) => a.price - b.price);
     } else if (sortBy === 'price-desc') {
       sorted.sort((a, b) => b.price - a.price);
@@ -281,9 +295,16 @@ export function StorefrontView({
                                   {sup?.city ? ` · ${sup.city}` : ''} · {product.unitLabel}
                                 </p>
                               </div>
-                              <span className="shrink-0 font-mono text-xs font-semibold tabular-nums text-[#1F4A3A]">
-                                {formatFcfa(basePrice)}
-                              </span>
+                              <div className="shrink-0 text-right">
+                                <span className="block font-mono text-xs font-semibold tabular-nums text-[#141916]">
+                                  {formatFcfa(basePrice)}
+                                </span>
+                                {formatPricePerKg(basePrice, product.weightKg) ? (
+                                  <span className="block text-[11px] font-medium tabular-nums text-[#1F4A3A]">
+                                    {formatPricePerKg(basePrice, product.weightKg)}
+                                  </span>
+                                ) : null}
+                              </div>
                             </button>
                           </li>
                         );
@@ -479,7 +500,7 @@ export function StorefrontView({
               {filteredProducts.length} référence{filteredProducts.length > 1 ? 's' : ''}
               {activeFilterSupplier
                 ? ` · ${activeFilterSupplier.zoneLabel}`
-                : ' · Ajoutez au panier ou négociez directement avec notre équipe'}
+                : ' · Tous les prix sont indiqués par sac/lot et ramenés au kilo pour comparer facilement'}
             </p>
           </div>
 
@@ -517,8 +538,9 @@ export function StorefrontView({
                 className="min-h-[40px] w-full rounded-md border border-[#E2E5E2] bg-white px-3 py-2 text-sm text-[#141916] focus:border-[#1F4A3A] focus:outline-none focus:ring-1 focus:ring-[#1F4A3A] sm:w-auto"
               >
                 <option value="featured">Trier : Sélection</option>
-                <option value="price-asc">Prix croissant</option>
-                <option value="price-desc">Prix décroissant</option>
+                <option value="price-kg-asc">Prix au kilo croissant</option>
+                <option value="price-asc">Prix du lot croissant</option>
+                <option value="price-desc">Prix du lot décroissant</option>
                 <option value="newest">Arrivages récents</option>
               </select>
             </label>
@@ -714,6 +736,10 @@ export function StorefrontView({
                       const tiers = normalizePriceTiers(product);
                       const baseTier = tiers[0];
                       const bestBulkTier = tiers.length > 1 ? tiers[tiers.length - 1] : null;
+                      const basePricePerKg = formatPricePerKg(baseTier.price, product.weightKg);
+                      const bulkPricePerKg = bestBulkTier
+                        ? formatPricePerKg(bestBulkTier.price, product.weightKg)
+                        : null;
                       return (
                         <>
                           {bestBulkTier ? (
@@ -722,6 +748,11 @@ export function StorefrontView({
                               <span className="font-medium tabular-nums text-[#525C55]">
                                 {formatFcfa(bestBulkTier.price)}
                               </span>
+                              {bulkPricePerKg ? (
+                                <span className="tabular-nums text-[#1F4A3A]">
+                                  {' '}({bulkPricePerKg})
+                                </span>
+                              ) : null}
                             </p>
                           ) : (
                             <p className="mt-1 text-xs text-[#6E7871]">
@@ -729,12 +760,24 @@ export function StorefrontView({
                             </p>
                           )}
 
-                          <div className="mt-auto flex items-baseline justify-between gap-4 pt-3 border-t border-[#E2E5E2]/70">
-                            <span className="text-[15px] font-semibold tabular-nums text-[#141916]">
-                              {formatFcfa(baseTier.price)}
-                            </span>
+                          <div className="mt-auto flex items-end justify-between gap-3 pt-3 border-t border-[#E2E5E2]/70">
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-baseline gap-x-1">
+                                <span className="text-[15px] font-semibold tabular-nums text-[#141916]">
+                                  {formatFcfa(baseTier.price)}
+                                </span>
+                                <span className="text-[11px] text-[#6E7871]">
+                                  / {product.unitLabel}
+                                </span>
+                              </div>
+                              {basePricePerKg ? (
+                                <span className="mt-0.5 block text-xs font-semibold tabular-nums text-[#1F4A3A]">
+                                  soit {basePricePerKg}
+                                </span>
+                              ) : null}
+                            </div>
                             <span
-                              className={`text-xs font-medium tabular-nums ${
+                              className={`shrink-0 text-xs font-medium tabular-nums ${
                                 isOutOfStock
                                   ? 'text-red-700'
                                   : product.stock <= 5
@@ -744,7 +787,7 @@ export function StorefrontView({
                             >
                               {isOutOfStock
                                 ? 'Rupture'
-                                : `${product.stock} dispos · ${formatWeight(product.weightKg)}/u`}
+                                : `${product.stock} dispos · ${formatWeight(product.weightKg)}`}
                             </span>
                           </div>
                         </>

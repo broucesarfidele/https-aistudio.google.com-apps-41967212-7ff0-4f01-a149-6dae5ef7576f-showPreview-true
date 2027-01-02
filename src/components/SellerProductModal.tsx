@@ -8,7 +8,7 @@ import type {
   SupplierZone,
 } from '../types/marketplace';
 import { AGRID_PHOTO_OPTIONS, PRODUCT_CATEGORIES } from '../data/seedData';
-import { createId, normalizePriceTiers } from '../utils/format';
+import { createId, formatPricePerKg, normalizePriceTiers } from '../utils/format';
 import { ImagePickerField } from './ImagePickerField';
 
 interface SellerProductModalProps {
@@ -98,6 +98,8 @@ export function SellerProductModal({
   }, [isOpen, onClose]);
 
   if (!isOpen) return null;
+
+  const previewWeightKg = Number(weightKg.replace(',', '.'));
 
   const handleAddTier = () => {
     const last = priceTiers[priceTiers.length - 1];
@@ -392,68 +394,78 @@ export function SellerProductModal({
             </div>
 
             <div className="space-y-2">
-              {priceTiers.map((tier, idx) => (
+              {priceTiers.map((tier, idx) => {
+                const tierPricePerKg = formatPricePerKg(tier.price, previewWeightKg);
+                return (
                 <div
                   key={tier.id}
-                  className="grid grid-cols-12 items-center gap-2 rounded-md border border-[#E2E5E2] bg-white p-2.5"
+                  className="rounded-md border border-[#E2E5E2] bg-white p-2.5"
                 >
-                  <div className="col-span-12 sm:col-span-5">
-                    <label className="sr-only">Nom du palier {idx + 1}</label>
-                    <input
-                      type="text"
-                      value={tier.label}
-                      onChange={(e) =>
-                        handleUpdateTier(tier.id, { label: e.target.value })
-                      }
-                      placeholder="Ex. Demi-gros"
-                      className="min-h-[36px] w-full rounded border border-[#E2E5E2] px-2.5 py-1 text-xs text-[#141916] focus:border-[#1F4A3A] focus:outline-none"
-                    />
+                  <div className="grid grid-cols-12 items-center gap-2">
+                    <div className="col-span-12 sm:col-span-5">
+                      <label className="sr-only">Nom du palier {idx + 1}</label>
+                      <input
+                        type="text"
+                        value={tier.label}
+                        onChange={(e) =>
+                          handleUpdateTier(tier.id, { label: e.target.value })
+                        }
+                        placeholder="Ex. Demi-gros"
+                        className="min-h-[36px] w-full rounded border border-[#E2E5E2] px-2.5 py-1 text-xs text-[#141916] focus:border-[#1F4A3A] focus:outline-none"
+                      />
+                    </div>
+                    <div className="col-span-5 sm:col-span-3 flex items-center gap-1.5">
+                      <span className="text-[11px] text-[#6E7871] shrink-0">Dès</span>
+                      <input
+                        type="number"
+                        min="1"
+                        step="1"
+                        value={tier.minQty}
+                        onChange={(e) =>
+                          handleUpdateTier(tier.id, {
+                            minQty: Math.max(1, parseInt(e.target.value, 10) || 1),
+                          })
+                        }
+                        className="min-h-[36px] w-full rounded border border-[#E2E5E2] px-2 py-1 font-mono text-xs tabular-nums text-[#141916] focus:border-[#1F4A3A] focus:outline-none"
+                      />
+                      <span className="text-[11px] text-[#6E7871] shrink-0">u.</span>
+                    </div>
+                    <div className="col-span-6 sm:col-span-3 flex items-center gap-1">
+                      <input
+                        type="number"
+                        min="50"
+                        step="50"
+                        value={tier.price}
+                        onChange={(e) =>
+                          handleUpdateTier(tier.id, {
+                            price: Math.max(0, Number(e.target.value) || 0),
+                          })
+                        }
+                        className="min-h-[36px] w-full rounded border border-[#E2E5E2] px-2 py-1 font-mono text-xs tabular-nums text-[#141916] focus:border-[#1F4A3A] focus:outline-none"
+                      />
+                      <span className="text-[11px] text-[#6E7871] shrink-0">F</span>
+                    </div>
+                    <div className="col-span-1 flex justify-end">
+                      <button
+                        type="button"
+                        disabled={priceTiers.length <= 1}
+                        onClick={() => handleRemoveTier(tier.id)}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded text-[#6E7871] hover:bg-red-50 hover:text-red-700 disabled:opacity-30 cursor-pointer"
+                        title="Supprimer ce prix"
+                        aria-label={`Supprimer le palier ${tier.label}`}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
                   </div>
-                  <div className="col-span-5 sm:col-span-3 flex items-center gap-1.5">
-                    <span className="text-[11px] text-[#6E7871] shrink-0">Dès</span>
-                    <input
-                      type="number"
-                      min="1"
-                      step="1"
-                      value={tier.minQty}
-                      onChange={(e) =>
-                        handleUpdateTier(tier.id, {
-                          minQty: Math.max(1, parseInt(e.target.value, 10) || 1),
-                        })
-                      }
-                      className="min-h-[36px] w-full rounded border border-[#E2E5E2] px-2 py-1 font-mono text-xs tabular-nums text-[#141916] focus:border-[#1F4A3A] focus:outline-none"
-                    />
-                    <span className="text-[11px] text-[#6E7871] shrink-0">u.</span>
-                  </div>
-                  <div className="col-span-6 sm:col-span-3 flex items-center gap-1">
-                    <input
-                      type="number"
-                      min="50"
-                      step="50"
-                      value={tier.price}
-                      onChange={(e) =>
-                        handleUpdateTier(tier.id, {
-                          price: Math.max(0, Number(e.target.value) || 0),
-                        })
-                      }
-                      className="min-h-[36px] w-full rounded border border-[#E2E5E2] px-2 py-1 font-mono text-xs tabular-nums text-[#141916] focus:border-[#1F4A3A] focus:outline-none"
-                    />
-                    <span className="text-[11px] text-[#6E7871] shrink-0">F</span>
-                  </div>
-                  <div className="col-span-1 flex justify-end">
-                    <button
-                      type="button"
-                      disabled={priceTiers.length <= 1}
-                      onClick={() => handleRemoveTier(tier.id)}
-                      className="inline-flex h-8 w-8 items-center justify-center rounded text-[#6E7871] hover:bg-red-50 hover:text-red-700 disabled:opacity-30 cursor-pointer"
-                      title="Supprimer ce prix"
-                      aria-label={`Supprimer le palier ${tier.label}`}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    </button>
-                  </div>
+                  {tierPricePerKg ? (
+                    <p className="mt-1.5 text-right text-[11px] font-medium tabular-nums text-[#1F4A3A]">
+                      Soit {tierPricePerKg}
+                    </p>
+                  ) : null}
                 </div>
-              ))}
+                );
+              })}
             </div>
 
             {canEditFloorPrice ? (
@@ -470,6 +482,11 @@ export function SellerProductModal({
                   placeholder="13200"
                   className="min-h-[36px] w-36 rounded-md border border-[#C8D8D0] bg-white px-2.5 py-1 font-mono text-xs tabular-nums text-[#141916] focus:border-[#1F4A3A] focus:outline-none"
                 />
+                {formatPricePerKg(Number(floorPrice), previewWeightKg) ? (
+                  <span className="text-xs font-medium tabular-nums text-[#1F4A3A]">
+                    soit {formatPricePerKg(Number(floorPrice), previewWeightKg)}
+                  </span>
+                ) : null}
               </div>
             ) : (
               <p className="pt-2 border-t border-[#E2E5E2] text-[11px] text-[#6E7871]">

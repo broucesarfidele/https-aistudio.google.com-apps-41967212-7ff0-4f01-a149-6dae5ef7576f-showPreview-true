@@ -19,7 +19,7 @@ import type {
   SupplierZone,
 } from '../types/marketplace';
 import { AGRID_PHOTO_OPTIONS, PRODUCT_CATEGORIES } from '../data/seedData';
-import { formatFcfa, formatWeight } from '../utils/format';
+import { formatFcfa, formatPricePerKg, formatWeight } from '../utils/format';
 import { compressAndUploadImage } from '../utils/mediaStore';
 import { buildSellerSubmissionUrl, formatPhoneDisplay } from '../utils/whatsapp';
 import { ArtisanImage } from './ArtisanImage';
@@ -443,7 +443,13 @@ export function SellerSpaceView({
                         {product.category} · {product.unitLabel} · {formatWeight(product.weightKg)}
                       </p>
                       <p className="mt-0.5 text-xs tabular-nums text-[#6E7871]">
-                        Prix plancher proposé : {formatFcfa(product.floorPrice)} · Stock : {product.stock}
+                        Prix plancher proposé : {formatFcfa(product.floorPrice)}
+                        {formatPricePerKg(product.floorPrice, product.weightKg) ? (
+                          <span className="font-medium text-[#1F4A3A]">
+                            {' '}(soit {formatPricePerKg(product.floorPrice, product.weightKg)})
+                          </span>
+                        ) : null}{' '}
+                        · Stock : {product.stock}
                       </p>
                     </div>
                   </div>
@@ -632,6 +638,11 @@ export function SellerSpaceView({
                     placeholder="Ex. 12500"
                     className="mt-1 min-h-[40px] w-full rounded-md border border-[#E2E5E2] px-3 py-2 text-sm tabular-nums focus:border-[#1F4A3A] focus:outline-none"
                   />
+                  {formatPricePerKg(Number(floorPrice), Number(weightKg)) ? (
+                    <p className="mt-1 text-[11px] font-medium tabular-nums text-[#1F4A3A]">
+                      Soit {formatPricePerKg(Number(floorPrice), Number(weightKg))}
+                    </p>
+                  ) : null}
                 </div>
               </div>
 

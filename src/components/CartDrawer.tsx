@@ -24,6 +24,7 @@ import {
   ORDER_STATUS_META,
   formatDateFr,
   formatFcfa,
+  formatPricePerKg,
   formatWeight,
 } from '../utils/format';
 import {
@@ -310,8 +311,13 @@ export function CartDrawer({
                               <p className="mt-0.5 text-xs text-[#525C55]">
                                 {item.variant} · {supplier?.city ?? 'Zone vérifiée'}
                               </p>
+                              {formatPricePerKg(effectiveUnit, product.weightKg) ? (
+                                <p className="mt-0.5 text-[11px] font-semibold tabular-nums text-[#1F4A3A]">
+                                  {formatPricePerKg(effectiveUnit, product.weightKg)}
+                                </p>
+                              ) : null}
                               {isBulk ? (
-                                <p className="mt-0.5 text-[11px] font-medium text-[#1F4A3A]">
+                                <p className="mt-0.5 text-[11px] font-medium text-[#525C55]">
                                   Palier {tierLabel} ({formatFcfa(effectiveUnit)}/u)
                                 </p>
                               ) : null}
@@ -683,7 +689,13 @@ export function CartDrawer({
                   >
                     <span className="text-[#141916]">
                       {item.quantity} × {item.title}{' '}
-                      <span className="text-[#6E7871]">({item.variant})</span>
+                      <span className="text-[#6E7871]">
+                        ({item.variant}
+                        {formatPricePerKg(item.unitPrice, item.weightKg)
+                          ? ` · ${formatPricePerKg(item.unitPrice, item.weightKg)}`
+                          : ''}
+                        )
+                      </span>
                     </span>
                     <span className="tabular-nums shrink-0 text-[#141916]">
                       {formatFcfa(item.unitPrice * item.quantity)}
@@ -795,6 +807,11 @@ export function CartDrawer({
                           >
                             <span className="truncate">
                               {item.quantity} × {item.title}
+                              {formatPricePerKg(item.unitPrice, item.weightKg) ? (
+                                <span className="text-[#6E7871]">
+                                  {' '}({formatPricePerKg(item.unitPrice, item.weightKg)})
+                                </span>
+                              ) : null}
                             </span>
                             <span className="tabular-nums shrink-0 text-[#141916]">
                               {formatFcfa(item.unitPrice * item.quantity)}

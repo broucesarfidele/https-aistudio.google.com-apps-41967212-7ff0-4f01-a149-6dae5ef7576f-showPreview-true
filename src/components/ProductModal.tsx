@@ -1,7 +1,12 @@
 import { useEffect, useState } from 'react';
 import { MessageCircle, Minus, Pencil, Plus, ShoppingBag, X } from 'lucide-react';
 import type { MarketplaceSettings, Product, SupplierZone } from '../types/marketplace';
-import { formatFcfa, formatWeight, normalizePriceTiers } from '../utils/format';
+import {
+  formatFcfa,
+  formatPricePerKg,
+  formatWeight,
+  normalizePriceTiers,
+} from '../utils/format';
 import {
   buildProductNegotiationUrl,
   getActivePriceTier,
@@ -55,6 +60,7 @@ export function ProductModal({
   const tiers = normalizePriceTiers(product);
   const activeTier = getActivePriceTier(product, quantity);
   const effectiveUnitPrice = activeTier.price;
+  const activePricePerKg = formatPricePerKg(effectiveUnitPrice, product.weightKg);
   const isDiscountTier = tiers.length > 1 && activeTier.minQty > tiers[0].minQty;
   const totalWeight = product.weightKg * quantity;
   const negotiateUrl = buildProductNegotiationUrl(
@@ -131,7 +137,7 @@ export function ProductModal({
               {product.title}
             </h2>
 
-            <div className="mt-3 flex flex-wrap items-baseline gap-3">
+            <div className="mt-3 flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
               <span className="text-xl font-semibold tabular-nums text-[#141916]">
                 {formatFcfa(effectiveUnitPrice)}
               </span>
@@ -143,11 +149,18 @@ export function ProductModal({
               ) : null}
             </div>
 
+            {activePricePerKg ? (
+              <p className="mt-2 inline-flex self-start items-center rounded border border-[#C8D8D0] bg-[#EBF1EE] px-2.5 py-1 text-xs font-semibold tabular-nums text-[#1F4A3A]">
+                Soit {activePricePerKg}
+              </p>
+            ) : null}
+
             {/* Dynamic Price Tiers Grid — clickable to jump quantity to that tier */}
             <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
               {tiers.map((tier) => {
                 const isActive = activeTier.id === tier.id;
                 const disabledTier = maxQty > 0 && tier.minQty > maxQty;
+                const tierPricePerKg = formatPricePerKg(tier.price, product.weightKg);
                 return (
                   <button
                     key={tier.id}
@@ -174,6 +187,11 @@ export function ProductModal({
                     >
                       {formatFcfa(tier.price)}
                     </p>
+                    {tierPricePerKg ? (
+                      <p className="mt-0.5 text-[11px] font-medium tabular-nums text-[#1F4A3A]">
+                        {tierPricePerKg}
+                      </p>
+                    ) : null}
                   </button>
                 );
               })}
@@ -282,6 +300,14 @@ export function ProductModal({
 
             {/* Specs */}
             <dl className="mt-6 divide-y divide-[#E2E5E2] border-t border-b border-[#E2E5E2] text-xs">
+              {activePricePerKg ? (
+                <div className="flex justify-between gap-4 py-2.5">
+                  <dt className="text-[#6E7871]">Prix au kilo ({activeTier.label})</dt>
+                  <dd className="text-right font-semibold tabular-nums text-[#1F4A3A]">
+                    {activePricePerKg}
+                  </dd>
+                </div>
+              ) : null}
               <div className="flex justify-between gap-4 py-2.5">
                 <dt className="text-[#6E7871]">Poids estimé ({quantity} u.)</dt>
                 <dd className="text-right font-medium tabular-nums text-[#141916]">

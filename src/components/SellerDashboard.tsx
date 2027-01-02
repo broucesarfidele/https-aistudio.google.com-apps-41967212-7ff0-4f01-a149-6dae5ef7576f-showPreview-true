@@ -43,6 +43,7 @@ import {
   ORDER_STATUS_META,
   formatDateFr,
   formatFcfa,
+  formatPricePerKg,
   formatWeight,
   normalizePriceTiers,
 } from '../utils/format';
@@ -1104,13 +1105,26 @@ export function SellerDashboard({
                                 </div>
                               </td>
                               <td className="px-4 py-3 text-right whitespace-nowrap">
-                                <p className="font-mono text-xs font-medium tabular-nums text-[#141916]">
-                                  {formatFcfa(normalizePriceTiers(product)[0]?.price ?? product.price)}
-                                </p>
-                                <p className="text-[11px] text-[#6E7871] tabular-nums">
-                                  {normalizePriceTiers(product).length} palier{normalizePriceTiers(product).length > 1 ? 's' : ''}
-                                  {canCosts ? ` · Coût ${formatFcfa(product.floorPrice)}` : ''}
-                                </p>
+                                {(() => {
+                                  const basePrice = normalizePriceTiers(product)[0]?.price ?? product.price;
+                                  const perKg = formatPricePerKg(basePrice, product.weightKg);
+                                  return (
+                                    <>
+                                      <p className="font-mono text-xs font-medium tabular-nums text-[#141916]">
+                                        {formatFcfa(basePrice)}
+                                      </p>
+                                      {perKg ? (
+                                        <p className="text-[11px] font-medium text-[#1F4A3A] tabular-nums">
+                                          {perKg}
+                                        </p>
+                                      ) : null}
+                                      <p className="text-[11px] text-[#6E7871] tabular-nums">
+                                        {normalizePriceTiers(product).length} palier{normalizePriceTiers(product).length > 1 ? 's' : ''}
+                                        {canCosts ? ` · Coût ${formatFcfa(product.floorPrice)}` : ''}
+                                      </p>
+                                    </>
+                                  );
+                                })()}
                               </td>
                               <td className="px-4 py-3">
                                 <div className="inline-flex items-center justify-center rounded border border-[#E2E5E2] bg-white mx-auto">

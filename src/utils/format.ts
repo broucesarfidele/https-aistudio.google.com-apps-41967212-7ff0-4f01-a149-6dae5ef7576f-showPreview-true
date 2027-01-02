@@ -41,6 +41,19 @@ export function formatFcfa(amount: number): string {
   return `${new Intl.NumberFormat('fr-FR').format(rounded)} FCFA`;
 }
 
+export function getPricePerKg(price: number, weightKg: number): number | null {
+  if (!Number.isFinite(price) || price <= 0 || !Number.isFinite(weightKg) || weightKg <= 0) {
+    return null;
+  }
+  return Math.round(price / weightKg);
+}
+
+export function formatPricePerKg(price: number, weightKg: number): string | null {
+  const perKg = getPricePerKg(price, weightKg);
+  if (perKg === null) return null;
+  return `${new Intl.NumberFormat('fr-FR').format(perKg)} FCFA / kg`;
+}
+
 // Alias used by whatsapp.ts helper
 export const formatEuroLikeFcfa = formatFcfa;
 
