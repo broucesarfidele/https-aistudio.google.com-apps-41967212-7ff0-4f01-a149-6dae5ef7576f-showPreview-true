@@ -68,34 +68,34 @@ export function Footer({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-6 text-xs font-medium text-[#525C55]">
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs font-medium text-[#525C55]">
             <button
               type="button"
               onClick={onNavigateHome}
-              className="hover:text-[#141916] whitespace-nowrap cursor-pointer"
+              className="inline-flex min-h-[36px] items-center hover:text-[#141916] whitespace-nowrap cursor-pointer"
             >
               Marché
             </button>
             <button
               type="button"
               onClick={onOpenOrders}
-              className="hover:text-[#141916] whitespace-nowrap cursor-pointer"
+              className="inline-flex min-h-[36px] items-center hover:text-[#141916] whitespace-nowrap cursor-pointer"
             >
               Mes demandes
             </button>
             <button
               type="button"
               onClick={() => onOpenPortal('seller')}
-              className="hover:text-[#141916] whitespace-nowrap cursor-pointer"
+              className="inline-flex min-h-[36px] items-center hover:text-[#141916] whitespace-nowrap cursor-pointer"
             >
               Vendre un produit
             </button>
             <button
               type="button"
               onClick={() => onOpenPortal('admin')}
-              className="text-[#6E7871] hover:text-[#1F4A3A] whitespace-nowrap cursor-pointer"
+              className="inline-flex min-h-[36px] items-center text-[#6E7871] hover:text-[#1F4A3A] whitespace-nowrap cursor-pointer"
             >
-              Accès Équipe Pro
+              Espace équipe
             </button>
           </div>
         </div>

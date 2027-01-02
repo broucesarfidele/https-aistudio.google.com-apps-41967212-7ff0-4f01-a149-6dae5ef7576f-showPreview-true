@@ -91,7 +91,7 @@ export function ProductModal({
         <button
           type="button"
           onClick={onClose}
-          className="absolute right-4 top-4 z-10 inline-flex h-10 w-10 items-center justify-center rounded-md border border-[#E2E5E2] bg-white/95 text-[#141916] hover:bg-[#EFF2F0] cursor-pointer"
+          className="absolute right-4 top-4 z-10 inline-flex h-[42px] w-[42px] items-center justify-center rounded-md border border-[#E2E5E2] bg-white/95 text-[#141916] hover:bg-[#EFF2F0] cursor-pointer"
           aria-label="Fermer la fiche produit"
         >
           <X className="h-5 w-5" aria-hidden="true" />
@@ -178,7 +178,7 @@ export function ProductModal({
                         isActive ? 'text-[#1F4A3A]' : 'text-[#525C55]'
                       }`}
                     >
-                      {tier.label} (dès {tier.minQty} u.)
+                      {tier.label} (dès {tier.minQty})
                     </p>
                     <p
                       className={`mt-0.5 font-mono font-semibold tabular-nums ${
@@ -230,46 +230,51 @@ export function ProductModal({
             ) : null}
 
             {/* Quantity + Primary Add CTA */}
-            <div className="mt-5 flex items-stretch gap-3">
-              <div className="flex items-center rounded-md border border-[#E2E5E2] bg-white">
+            <div className="mt-5">
+              <span className="block text-xs font-medium text-[#141916]">
+                Choisir la quantité
+              </span>
+              <div className="mt-2 flex items-stretch gap-3">
+                <div className="flex items-center rounded-md border border-[#E2E5E2] bg-white">
+                  <button
+                    type="button"
+                    disabled={isOutOfStock || quantity <= Math.max(1, product.minOrderQty)}
+                    onClick={() =>
+                      setQuantity((q) => Math.max(Math.max(1, product.minOrderQty), q - 1))
+                    }
+                    className="inline-flex h-12 w-12 items-center justify-center text-[#141916] hover:bg-[#EFF2F0] disabled:opacity-40 cursor-pointer"
+                    aria-label="Réduire la quantité"
+                  >
+                    <Minus className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                  <span className="w-10 text-center text-sm font-semibold tabular-nums text-[#141916]">
+                    {isOutOfStock ? 0 : quantity}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={isOutOfStock || quantity >= maxQty}
+                    onClick={() => setQuantity((q) => Math.min(maxQty, q + 1))}
+                    className="inline-flex h-12 w-12 items-center justify-center text-[#141916] hover:bg-[#EFF2F0] disabled:opacity-40 cursor-pointer"
+                    aria-label="Augmenter la quantité"
+                  >
+                    <Plus className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </div>
+
                 <button
                   type="button"
-                  disabled={isOutOfStock || quantity <= Math.max(1, product.minOrderQty)}
-                  onClick={() =>
-                    setQuantity((q) => Math.max(Math.max(1, product.minOrderQty), q - 1))
-                  }
-                  className="inline-flex h-11 w-10 items-center justify-center text-[#141916] hover:bg-[#EFF2F0] disabled:opacity-40 cursor-pointer"
-                  aria-label="Réduire la quantité"
+                  disabled={isOutOfStock}
+                  onClick={handleConfirmAdd}
+                  className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-md bg-[#1F4A3A] px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#16362A] disabled:cursor-not-allowed disabled:bg-[#B9C0BC] cursor-pointer"
                 >
-                  <Minus className="h-4 w-4" aria-hidden="true" />
-                </button>
-                <span className="w-9 text-center text-sm font-medium tabular-nums text-[#141916]">
-                  {isOutOfStock ? 0 : quantity}
-                </span>
-                <button
-                  type="button"
-                  disabled={isOutOfStock || quantity >= maxQty}
-                  onClick={() => setQuantity((q) => Math.min(maxQty, q + 1))}
-                  className="inline-flex h-11 w-10 items-center justify-center text-[#141916] hover:bg-[#EFF2F0] disabled:opacity-40 cursor-pointer"
-                  aria-label="Augmenter la quantité"
-                >
-                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  <ShoppingBag className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span className="tabular-nums">
+                    {isOutOfStock
+                      ? 'Rupture'
+                      : `Ajouter · ${formatFcfa(effectiveUnitPrice * quantity)}`}
+                  </span>
                 </button>
               </div>
-
-              <button
-                type="button"
-                disabled={isOutOfStock}
-                onClick={handleConfirmAdd}
-                className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-md bg-[#1F4A3A] px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#16362A] disabled:cursor-not-allowed disabled:bg-[#B9C0BC] cursor-pointer"
-              >
-                <ShoppingBag className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span className="tabular-nums">
-                  {isOutOfStock
-                    ? 'Rupture'
-                    : `Ajouter · ${formatFcfa(effectiveUnitPrice * quantity)}`}
-                </span>
-              </button>
             </div>
 
             {/* Centralized WhatsApp Negotiation Action */}
@@ -277,10 +282,10 @@ export function ProductModal({
               href={negotiateUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="mt-3 inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-md border border-[#1F4A3A]/35 bg-[#F8F9F8] px-4 py-2 text-sm font-medium text-[#1F4A3A] transition-colors hover:border-[#1F4A3A] hover:bg-[#EBF1EE]"
+              className="mt-3 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-md border border-[#1F4A3A]/35 bg-[#F8F9F8] px-4 py-2 text-sm font-medium text-[#1F4A3A] transition-colors hover:border-[#1F4A3A] hover:bg-[#EBF1EE]"
             >
               <MessageCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>Négocier ce lot avec l’équipe AGRI-D sur WhatsApp</span>
+              <span>Discuter du prix sur WhatsApp</span>
             </a>
 
             {isAdmin && onEditProduct ? (
@@ -294,7 +299,7 @@ export function ProductModal({
                 className="mt-2.5 inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-md bg-[#141916] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#2A332D] cursor-pointer"
               >
                 <Pencil className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>Modifier ce produit (Desk Équipe)</span>
+                <span>Modifier ce produit</span>
               </button>
             ) : null}
 
@@ -309,7 +314,9 @@ export function ProductModal({
                 </div>
               ) : null}
               <div className="flex justify-between gap-4 py-2.5">
-                <dt className="text-[#6E7871]">Poids estimé ({quantity} u.)</dt>
+                <dt className="text-[#6E7871]">
+                  Poids total ({quantity} {quantity > 1 ? 'lots' : 'lot'})
+                </dt>
                 <dd className="text-right font-medium tabular-nums text-[#141916]">
                   {formatWeight(totalWeight)}
                 </dd>
@@ -325,9 +332,9 @@ export function ProductModal({
                 </dd>
               </div>
               <div className="flex justify-between gap-4 py-2.5">
-                <dt className="text-[#6E7871]">Disponibilité</dt>
+                <dt className="text-[#6E7871]">Stock disponible</dt>
                 <dd className="text-right font-medium tabular-nums text-[#141916]">
-                  {isOutOfStock ? 'Rupture' : `${product.stock} unités en stock`}
+                  {isOutOfStock ? 'Rupture' : `${product.stock} lots en stock`}
                 </dd>
               </div>
             </dl>

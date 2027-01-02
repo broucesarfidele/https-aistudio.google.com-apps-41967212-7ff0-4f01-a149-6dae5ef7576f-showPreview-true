@@ -31,9 +31,9 @@ export function Header({
 
   const isAdmin = currentUser?.role === 'admin';
   const accountLabel = !currentUser
-    ? 'Compte'
+    ? 'Mon compte'
     : isAdmin
-    ? 'Desk Équipe'
+    ? 'Espace équipe'
     : currentUser.role === 'seller'
     ? 'Espace vendeur'
     : 'Mon compte';
@@ -76,14 +76,14 @@ export function Header({
             onClick={() => onNavigateSection('zones')}
             className="whitespace-nowrap shrink-0 pb-0.5 border-b border-transparent hover:border-[#141916] hover:text-[#141916] transition-colors duration-150 cursor-pointer"
           >
-            Zones
+            Origines
           </button>
           <button
             type="button"
             onClick={() => onNavigateSection('fonctionnement')}
             className="whitespace-nowrap shrink-0 pb-0.5 border-b border-transparent hover:border-[#141916] hover:text-[#141916] transition-colors duration-150 cursor-pointer"
           >
-            Négociation
+            Comment acheter
           </button>
           {isAdmin && onOpenAdminProducts ? (
             <button
@@ -102,7 +102,7 @@ export function Header({
             type="button"
             onClick={onOpenAccount}
             aria-label={accountLabel}
-            className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-md border px-2.5 sm:px-3.5 py-2 text-xs sm:text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1F4A3A] focus-visible:ring-offset-2 whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`inline-flex min-h-[42px] items-center gap-1.5 rounded-md border px-2.5 sm:px-3.5 py-2 text-xs sm:text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1F4A3A] focus-visible:ring-offset-2 whitespace-nowrap shrink-0 cursor-pointer ${
               activeView === 'account' || currentUser
                 ? 'border-[#1F4A3A] bg-[#EBF1EE] text-[#1F4A3A] hover:bg-[#DCE7E1]'
                 : 'border-[#C8D8D0] bg-white text-[#1F4A3A] hover:border-[#1F4A3A] hover:bg-[#EBF1EE]'
@@ -118,7 +118,7 @@ export function Header({
           <button
             type="button"
             onClick={onOpenCart}
-            className="inline-flex min-h-[40px] items-center gap-1.5 sm:gap-2 rounded-md bg-[#1F4A3A] px-2.5 sm:px-4 py-2 text-xs sm:text-sm font-medium text-white transition-colors duration-150 hover:bg-[#16362A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1F4A3A] focus-visible:ring-offset-2 whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex min-h-[42px] items-center gap-1.5 sm:gap-2 rounded-md bg-[#1F4A3A] px-2.5 sm:px-4 py-2 text-xs sm:text-sm font-medium text-white transition-colors duration-150 hover:bg-[#16362A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1F4A3A] focus-visible:ring-offset-2 whitespace-nowrap shrink-0 cursor-pointer"
             aria-label={`Ouvrir le panier (${cartCount} article${cartCount > 1 ? 's' : ''})`}
           >
             <ShoppingBag className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -129,7 +129,7 @@ export function Header({
           <button
             type="button"
             onClick={() => setMobileMenuOpen((prev) => !prev)}
-            className="inline-flex md:hidden min-h-[40px] min-w-[40px] items-center justify-center rounded-md border border-[#E2E5E2] bg-white text-[#141916] hover:bg-[#EFF2F0] cursor-pointer"
+            className="inline-flex md:hidden min-h-[42px] min-w-[42px] items-center justify-center rounded-md border border-[#E2E5E2] bg-white text-[#141916] hover:bg-[#EFF2F0] cursor-pointer"
             aria-label={mobileMenuOpen ? 'Fermer le menu' : 'Ouvrir le menu'}
             aria-expanded={mobileMenuOpen}
           >
@@ -161,14 +161,14 @@ export function Header({
               onClick={() => handleMobileAction(() => onNavigateSection('zones'))}
               className="flex min-h-[44px] items-center border-b border-[#EFF2F0] text-left cursor-pointer"
             >
-              Zones
+              Zones d’origine
             </button>
             <button
               type="button"
               onClick={() => handleMobileAction(() => onNavigateSection('fonctionnement'))}
               className="flex min-h-[44px] items-center border-b border-[#EFF2F0] text-left cursor-pointer"
             >
-              Négociation
+              Comment acheter
             </button>
             {isAdmin && onOpenAdminProducts ? (
               <button

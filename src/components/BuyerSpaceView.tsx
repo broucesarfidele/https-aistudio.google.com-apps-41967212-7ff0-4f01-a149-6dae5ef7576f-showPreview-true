@@ -4,6 +4,7 @@ import {
   ORDER_STATUS_META,
   formatDateFr,
   formatFcfa,
+  formatPricePerKg,
   formatWeight,
 } from '../utils/format';
 import {
@@ -155,7 +156,11 @@ export function BuyerSpaceView({
                             className="flex justify-between gap-3"
                           >
                             <span className="truncate">
-                              {item.quantity} × {item.title} ({item.variant})
+                              {item.quantity} × {item.title} ({item.variant}
+                              {formatPricePerKg(item.unitPrice, item.weightKg)
+                                ? ` · ${formatPricePerKg(item.unitPrice, item.weightKg)}`
+                                : ''}
+                              )
                             </span>
                             <span className="tabular-nums whitespace-nowrap text-[#141916]">
                               {formatFcfa(item.unitPrice * item.quantity)}
@@ -174,7 +179,7 @@ export function BuyerSpaceView({
                           <span className="text-[#6E7871]">
                             {order.negotiatedTotal !== undefined
                               ? 'Montant négocié : '
-                              : 'Total indicatif : '}
+                              : 'Total estimé : '}
                           </span>
                           <span className="font-semibold tabular-nums text-[#141916]">
                             {formatFcfa(order.negotiatedTotal ?? order.estimatedTotal)}
@@ -184,10 +189,10 @@ export function BuyerSpaceView({
                           href={waPrimary}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex min-h-[34px] items-center gap-1.5 rounded-md bg-[#1F4A3A] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#16362A]"
+                          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md bg-[#1F4A3A] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#16362A]"
                         >
                           <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>Négocier sur WhatsApp</span>
+                          <span>Discuter sur WhatsApp</span>
                         </a>
                       </div>
                     </div>
@@ -200,7 +205,7 @@ export function BuyerSpaceView({
           <aside className="space-y-4">
             <div className="rounded-lg border border-[#E2E5E2] bg-white p-5">
               <h2 className="text-sm font-semibold text-[#141916]">
-                Desk Négociation AGRI-D
+                Besoin d’aide ? Écrivez-nous
               </h2>
               <p className="mt-1.5 text-xs leading-relaxed text-[#525C55]">
                 Besoin d’un tarif volume ou d’une livraison urgente ? Contactez directement notre équipe :

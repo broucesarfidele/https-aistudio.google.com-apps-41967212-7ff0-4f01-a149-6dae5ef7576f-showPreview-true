@@ -219,7 +219,7 @@ export function CartDrawer({
                   : 'border-transparent text-[#6E7871] hover:text-[#141916]'
               }`}
             >
-              Demandes ({canPlaceBuyerOrder ? orders.length : 0})
+              Mes demandes ({canPlaceBuyerOrder ? orders.length : 0})
             </button>
           </div>
 
@@ -325,7 +325,7 @@ export function CartDrawer({
                             <button
                               type="button"
                               onClick={() => onRemoveItem(item.productId, item.variant)}
-                              className="p-1 text-[#6E7871] hover:text-red-700 cursor-pointer"
+                              className="inline-flex h-9 w-9 items-center justify-center rounded text-[#6E7871] hover:bg-red-50 hover:text-red-700 cursor-pointer"
                               aria-label={`Retirer ${product.title}`}
                             >
                               <Trash2 className="h-4 w-4" aria-hidden="true" />
@@ -339,12 +339,12 @@ export function CartDrawer({
                                 onClick={() =>
                                   onUpdateQuantity(item.productId, item.variant, -1)
                                 }
-                                className="inline-flex h-8 w-8 items-center justify-center text-[#141916] hover:bg-[#EFF2F0] cursor-pointer"
+                                className="inline-flex h-10 w-10 items-center justify-center text-[#141916] hover:bg-[#EFF2F0] cursor-pointer"
                                 aria-label="Réduire la quantité"
                               >
                                 <Minus className="h-3.5 w-3.5" aria-hidden="true" />
                               </button>
-                              <span className="w-8 text-center text-xs font-medium tabular-nums text-[#141916]">
+                              <span className="w-9 text-center text-xs font-semibold tabular-nums text-[#141916]">
                                 {item.quantity}
                               </span>
                               <button
@@ -353,7 +353,7 @@ export function CartDrawer({
                                 onClick={() =>
                                   onUpdateQuantity(item.productId, item.variant, 1)
                                 }
-                                className="inline-flex h-8 w-8 items-center justify-center text-[#141916] hover:bg-[#EFF2F0] disabled:opacity-40 cursor-pointer"
+                                className="inline-flex h-10 w-10 items-center justify-center text-[#141916] hover:bg-[#EFF2F0] disabled:opacity-40 cursor-pointer"
                                 aria-label="Augmenter la quantité"
                               >
                                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
@@ -386,7 +386,7 @@ export function CartDrawer({
                     <dd className="tabular-nums text-[#141916]">{formatFcfa(subtotal)}</dd>
                   </div>
                   <div className="flex justify-between border-t border-[#E2E5E2] pt-3 text-base font-semibold text-[#141916]">
-                    <dt>Estimation avant négo.</dt>
+                    <dt>Total estimé</dt>
                     <dd className="tabular-nums">{formatFcfa(subtotal)}</dd>
                   </div>
                 </dl>
@@ -400,13 +400,13 @@ export function CartDrawer({
                     }
                     setTab('checkout');
                   }}
-                  className="mt-5 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-md bg-[#1F4A3A] px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#16362A] cursor-pointer"
+                  className="mt-5 inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-md bg-[#1F4A3A] px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#16362A] cursor-pointer"
                 >
                   <MessageCircle className="h-4 w-4" aria-hidden="true" />
                   <span>
                     {canPlaceBuyerOrder
-                      ? 'Valider & négocier sur WhatsApp'
-                      : 'Se connecter & négocier'}
+                      ? 'Commander & ouvrir WhatsApp'
+                      : 'Se connecter pour commander'}
                   </span>
                 </button>
               </div>
@@ -461,10 +461,10 @@ export function CartDrawer({
 
               <div>
                 <h3 className="font-display text-xl text-[#141916]">
-                  Finaliser la demande de marché
+                  Vos informations de livraison
                 </h3>
                 <p className="mt-1 text-xs leading-relaxed text-[#525C55]">
-                  L’équipe AGRI-D MARKET reçoit votre récapitulatif et vous confirme le tarif final négocié directement sur WhatsApp.
+                  Notre équipe reçoit votre commande et vous confirme le prix final directement sur WhatsApp.
                 </p>
               </div>
 
@@ -604,15 +604,15 @@ export function CartDrawer({
                 </span>
               </div>
               <div className="flex justify-between text-base font-semibold text-[#141916]">
-                <span>Total indicatif</span>
+                <span>Total estimé</span>
                 <span className="tabular-nums">{formatFcfa(estimatedTotal)}</span>
               </div>
               <button
                 type="submit"
                 disabled={submitting}
-                className="mt-3 inline-flex min-h-[44px] w-full items-center justify-center rounded-md bg-[#1F4A3A] px-5 py-2.5 text-sm font-medium text-white hover:bg-[#16362A] disabled:opacity-60 cursor-pointer"
+                className="mt-3 inline-flex min-h-[46px] w-full items-center justify-center rounded-md bg-[#1F4A3A] px-5 py-2.5 text-sm font-medium text-white hover:bg-[#16362A] disabled:opacity-60 cursor-pointer"
               >
-                {submitting ? 'Enregistrement...' : 'Enregistrer la demande & générer le chat'}
+                {submitting ? 'Enregistrement...' : 'Envoyer et ouvrir WhatsApp'}
               </button>
             </div>
           </form>
@@ -624,10 +624,10 @@ export function CartDrawer({
             <div>
               <CheckCircle2 className="h-10 w-10 text-[#1F4A3A]" aria-hidden="true" />
               <p className="mt-4 font-mono text-xs text-[#525C55]">
-                Dossier #{confirmedOrder.reference}
+                Numéro de commande #{confirmedOrder.reference}
               </p>
               <h3 className="mt-1 font-display text-2xl text-[#141916]">
-                Demande prête pour négociation
+                Votre commande est prête !
               </h3>
               <p className="mt-2 text-sm leading-relaxed text-[#525C55]">
                 Ouvrez le chat WhatsApp ci-dessous pour échanger directement avec{' '}
@@ -709,7 +709,7 @@ export function CartDrawer({
                   </span>
                 </div>
                 <div className="flex justify-between font-semibold text-sm text-[#141916]">
-                  <span>Total indicatif</span>
+                  <span>Total estimé</span>
                   <span className="tabular-nums">
                     {formatFcfa(confirmedOrder.estimatedTotal)}
                   </span>

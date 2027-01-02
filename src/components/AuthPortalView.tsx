@@ -242,7 +242,7 @@ export function AuthPortalView({
               }`}
             >
               <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>Équipe Pro</span>
+              <span>Équipe</span>
             </button>
           </div>
 
@@ -277,7 +277,7 @@ export function AuthPortalView({
           {portalTab === 'admin' ? (
             <div className="mt-4 rounded-md border border-[#C8D8D0] bg-[#EBF1EE] px-4 py-3 text-xs leading-relaxed text-[#141916]">
               <p className="font-semibold text-[#1F4A3A]">
-                Accès strictement réservé à l’équipe AGRI-D MARKET
+                Accès réservé à l’équipe AGRI-D MARKET
               </p>
               <p className="mt-1 text-[#525C55]">
                 Connectez-vous avec votre compte Google administrateur autorisé (ou une adresse ajoutée dans <strong>Nos équipes</strong>).
@@ -409,7 +409,7 @@ export function AuthPortalView({
                   </div>
                 ) : mode === 'register' ? (
                   <p className="mt-1 text-[11px] text-[#6E7871]">
-                    Au moins 6 caractères — utilisez l’icône œil pour vérifier votre saisie.
+                    Tapez au moins 6 caractères. Cliquez sur l’œil pour voir ce que vous écrivez.
                   </p>
                 ) : null}
               </div>
@@ -559,8 +559,8 @@ export function AuthPortalView({
                   {googleSubmitting
                     ? 'Connexion Google...'
                     : portalTab === 'admin'
-                    ? 'Accéder au Desk Équipe avec Google'
-                    : 'Continuer en 1 clic avec Google'}
+                    ? 'Accéder à l’espace équipe avec Google'
+                    : 'Continuer avec Google'}
                 </span>
               </button>
             </>

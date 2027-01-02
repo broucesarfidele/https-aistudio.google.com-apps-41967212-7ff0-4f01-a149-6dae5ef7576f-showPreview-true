@@ -221,8 +221,8 @@ export function StorefrontView({
                     window.setTimeout(() => setSearchFocused(false), 180);
                   }}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Rechercher un produit, une catégorie ou une zone (ex. riz, plantain, igname, Bouaké)..."
-                  className="min-h-[44px] w-full rounded-md border border-[#C8D8D0] bg-[#F8F9F8] pl-10 pr-10 py-2 text-sm text-[#141916] placeholder:text-[#6E7871] focus:border-[#1F4A3A] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1F4A3A]/20"
+                  placeholder="Tapez un produit : riz, plantain, igname, tomate..."
+                  className="min-h-[46px] w-full rounded-md border border-[#C8D8D0] bg-[#F8F9F8] pl-10 pr-10 py-2 text-sm sm:text-[15px] text-[#141916] placeholder:text-[#6E7871] focus:border-[#1F4A3A] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1F4A3A]/20"
                 />
                 {searchQuery ? (
                   <button
@@ -237,7 +237,7 @@ export function StorefrontView({
               </div>
               <button
                 type="submit"
-                className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-md bg-[#1F4A3A] px-4 sm:px-5 py-2 text-sm font-medium text-white transition-colors hover:bg-[#16362A] whitespace-nowrap cursor-pointer"
+                className="inline-flex min-h-[46px] shrink-0 items-center gap-1.5 rounded-md bg-[#1F4A3A] px-4 sm:px-5 py-2 text-sm font-medium text-white transition-colors hover:bg-[#16362A] whitespace-nowrap cursor-pointer"
               >
                 <Search className="h-4 w-4 sm:hidden" aria-hidden="true" />
                 <span className="hidden sm:inline">Rechercher</span>
@@ -335,13 +335,13 @@ export function StorefrontView({
 
           {/* Quick Search Keywords */}
           <div className="mt-2.5 flex items-center gap-2 overflow-x-auto pb-0.5 text-xs">
-            <span className="shrink-0 text-[#6E7871]">Recherches rapides :</span>
+            <span className="shrink-0 text-[#6E7871]">Exemples :</span>
             {quickKeywords.map((term) => (
               <button
                 key={term}
                 type="button"
                 onClick={() => handleQuickKeyword(term)}
-                className="shrink-0 rounded border border-[#E2E5E2] bg-[#F8F9F8] px-2.5 py-0.5 text-xs font-medium text-[#525C55] transition-colors hover:border-[#1F4A3A] hover:bg-[#EBF1EE] hover:text-[#1F4A3A] whitespace-nowrap cursor-pointer"
+                className="shrink-0 min-h-[32px] rounded border border-[#E2E5E2] bg-[#F8F9F8] px-3 py-1 text-xs font-medium text-[#525C55] transition-colors hover:border-[#1F4A3A] hover:bg-[#EBF1EE] hover:text-[#1F4A3A] whitespace-nowrap cursor-pointer"
               >
                 {term}
               </button>
@@ -369,7 +369,7 @@ export function StorefrontView({
                 onClick={scrollToCatalogue}
                 className="inline-flex min-h-[44px] items-center gap-2 rounded-md bg-[#1F4A3A] px-6 py-2.5 text-sm font-medium text-white transition-colors duration-150 hover:bg-[#16362A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1F4A3A] focus-visible:ring-offset-2 whitespace-nowrap shrink-0 cursor-pointer"
               >
-                <span>Explorer le marché</span>
+                <span>Voir les produits</span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </button>
               <a
@@ -412,7 +412,7 @@ export function StorefrontView({
                     >
                       <span>
                         {currentUser.role === 'admin'
-                          ? 'Ouvrir le Desk Équipe'
+                          ? 'Ouvrir l’espace équipe'
                           : currentUser.role === 'seller'
                             ? 'Ouvrir mon espace vendeur'
                             : 'Ouvrir mon compte'}
@@ -429,21 +429,21 @@ export function StorefrontView({
                     <button
                       type="button"
                       onClick={() => onOpenPortal('buyer')}
-                      className="inline-flex min-h-[34px] items-center rounded-md border border-[#E2E5E2] bg-white px-3 py-1 text-xs font-medium text-[#141916] hover:border-[#1F4A3A] hover:text-[#1F4A3A] whitespace-nowrap cursor-pointer"
+                      className="inline-flex min-h-[38px] items-center rounded-md border border-[#E2E5E2] bg-white px-3.5 py-1.5 text-xs font-medium text-[#141916] hover:border-[#1F4A3A] hover:text-[#1F4A3A] whitespace-nowrap cursor-pointer"
                     >
                       Acheteur
                     </button>
                     <button
                       type="button"
                       onClick={() => onOpenPortal('seller')}
-                      className="inline-flex min-h-[34px] items-center rounded-md border border-[#E2E5E2] bg-white px-3 py-1 text-xs font-medium text-[#141916] hover:border-[#1F4A3A] hover:text-[#1F4A3A] whitespace-nowrap cursor-pointer"
+                      className="inline-flex min-h-[38px] items-center rounded-md border border-[#E2E5E2] bg-white px-3.5 py-1.5 text-xs font-medium text-[#141916] hover:border-[#1F4A3A] hover:text-[#1F4A3A] whitespace-nowrap cursor-pointer"
                     >
                       Vendeur
                     </button>
                     <button
                       type="button"
                       onClick={() => onOpenPortal('admin')}
-                      className="inline-flex min-h-[34px] items-center rounded-md border border-[#E2E5E2] bg-white px-3 py-1 text-xs font-medium text-[#525C55] hover:border-[#1F4A3A] hover:text-[#1F4A3A] whitespace-nowrap cursor-pointer"
+                      className="inline-flex min-h-[38px] items-center rounded-md border border-[#E2E5E2] bg-white px-3.5 py-1.5 text-xs font-medium text-[#525C55] hover:border-[#1F4A3A] hover:text-[#1F4A3A] whitespace-nowrap cursor-pointer"
                     >
                       Équipe
                     </button>
@@ -469,13 +469,13 @@ export function StorefrontView({
             <p className="font-mono text-lg font-medium tabular-nums text-[#141916]">
               Détail & Gros
             </p>
-            <p className="mt-1 text-xs text-[#525C55]">Tarifs dégressifs dès 4 à 6 unités</p>
+            <p className="mt-1 text-xs text-[#525C55]">Prix réduit en quantité</p>
           </div>
           <div>
             <p className="font-mono text-lg font-medium tabular-nums text-[#141916]">
-              1 canal unique
+              WhatsApp direct
             </p>
-            <p className="mt-1 text-xs text-[#525C55]">Marché négocié via AGRI-D WhatsApp</p>
+            <p className="mt-1 text-xs text-[#525C55]">On discute du prix sur WhatsApp</p>
           </div>
           <div>
             <p className="font-mono text-lg font-medium tabular-nums text-[#141916]">
@@ -695,9 +695,9 @@ export function StorefrontView({
                         href={quickWhatsappUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex h-[38px] w-[38px] items-center justify-center rounded-md bg-white/95 text-[#1F4A3A] shadow-sm transition-colors duration-150 hover:bg-[#1F4A3A] hover:text-white"
-                        title="Négocier ce lot avec l’équipe AGRI-D sur WhatsApp"
-                        aria-label={`Négocier ${product.title} sur WhatsApp`}
+                        className="inline-flex h-[42px] w-[42px] items-center justify-center rounded-md bg-white/95 text-[#1F4A3A] shadow-sm transition-colors duration-150 hover:bg-[#1F4A3A] hover:text-white"
+                        title="Discuter du prix sur WhatsApp"
+                        aria-label={`Discuter du prix de ${product.title} sur WhatsApp`}
                       >
                         <MessageCircle className="h-4 w-4" aria-hidden="true" />
                       </a>
@@ -705,7 +705,7 @@ export function StorefrontView({
                         type="button"
                         disabled={isOutOfStock}
                         onClick={() => onQuickAdd(product)}
-                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md bg-white/95 px-3 py-1.5 text-xs font-medium text-[#141916] shadow-sm transition-colors duration-150 hover:bg-[#1F4A3A] hover:text-white disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
+                        className="inline-flex min-h-[42px] items-center gap-1.5 rounded-md bg-white/95 px-3.5 py-2 text-xs font-semibold text-[#141916] shadow-sm transition-colors duration-150 hover:bg-[#1F4A3A] hover:text-white disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
                         aria-label={`Ajouter ${product.title} au panier`}
                       >
                         <Plus className="h-3.5 w-3.5" aria-hidden="true" />
@@ -727,7 +727,7 @@ export function StorefrontView({
                     <button
                       type="button"
                       onClick={() => onSelectProduct(product)}
-                      className="mt-1.5 text-left text-base font-semibold leading-snug text-[#141916] group-hover:text-[#1F4A3A] transition-colors cursor-pointer"
+                      className="mt-1.5 text-left text-base font-semibold leading-snug text-[#141916] underline-offset-2 group-hover:text-[#1F4A3A] group-hover:underline transition-colors cursor-pointer"
                     >
                       {product.title}
                     </button>
@@ -744,7 +744,7 @@ export function StorefrontView({
                         <>
                           {bestBulkTier ? (
                             <p className="mt-1 text-xs text-[#6E7871]">
-                              {tiers.length} paliers · dès {bestBulkTier.minQty} u. :{' '}
+                              En gros (dès {bestBulkTier.minQty}) :{' '}
                               <span className="font-medium tabular-nums text-[#525C55]">
                                 {formatFcfa(bestBulkTier.price)}
                               </span>
@@ -756,7 +756,7 @@ export function StorefrontView({
                             </p>
                           ) : (
                             <p className="mt-1 text-xs text-[#6E7871]">
-                              Tarif unique ({baseTier.label})
+                              Prix fixe par lot
                             </p>
                           )}
 
@@ -787,7 +787,7 @@ export function StorefrontView({
                             >
                               {isOutOfStock
                                 ? 'Rupture'
-                                : `${product.stock} dispos · ${formatWeight(product.weightKg)}`}
+                                : `${product.stock} en stock · ${formatWeight(product.weightKg)}`}
                             </span>
                           </div>
                         </>
@@ -883,35 +883,35 @@ export function StorefrontView({
                 className="mt-6 inline-flex min-h-[42px] items-center gap-2 rounded-md bg-[#1F4A3A] px-5 py-2 text-sm font-medium text-white hover:bg-[#16362A]"
               >
                 <MessageCircle className="h-4 w-4" aria-hidden="true" />
-                <span>Contacter le desk AGRI-D</span>
+                <span>Parler à notre équipe sur WhatsApp</span>
               </a>
             </div>
             <div className="grid gap-8 sm:grid-cols-3 lg:col-span-7">
               <div>
                 <p className="font-mono text-xs text-[#6E7871]">01</p>
                 <h3 className="mt-2 text-base font-semibold text-[#141916]">
-                  Composez votre panier
+                  Choisissez vos produits
                 </h3>
                 <p className="mt-2 text-sm leading-relaxed text-[#525C55]">
-                  Sélectionnez vos sacs, régimes ou paniers. Le poids total, le tarif gros et la livraison sont estimés automatiquement.
+                  Ajoutez vos sacs, régimes ou paniers. Le poids, le prix au kilo et la livraison s’affichent tout seuls.
                 </p>
               </div>
               <div>
                 <p className="font-mono text-xs text-[#6E7871]">02</p>
                 <h3 className="mt-2 text-base font-semibold text-[#141916]">
-                  Négociation WhatsApp
+                  Validation sur WhatsApp
                 </h3>
                 <p className="mt-2 text-sm leading-relaxed text-[#525C55]">
-                  Votre demande part en un clic vers l’équipe AGRI-D MARKET avec sa référence exacte pour négocier le prix final.
+                  Votre liste part en un clic sur WhatsApp vers notre équipe pour confirmer le meilleur prix.
                 </p>
               </div>
               <div>
                 <p className="font-mono text-xs text-[#6E7871]">03</p>
                 <h3 className="mt-2 text-base font-semibold text-[#141916]">
-                  Expédition coordonnée
+                  Livraison suivie
                 </h3>
                 <p className="mt-2 text-sm leading-relaxed text-[#525C55]">
-                  Dès accord validé, notre équipe coordonne le fournisseur vérifié et assure le suivi jusqu’à réception.
+                  Une fois d’accord sur le prix, nous préparons et livrons votre commande jusqu’à vous.
                 </p>
               </div>
             </div>
