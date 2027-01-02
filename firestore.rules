@@ -557,7 +557,7 @@ service cloud.firestore {
             hasPerm('users') &&
             existing().role in ['buyer', 'seller'] &&
             incoming().role in ['buyer', 'seller'] &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'email', 'phone', 'buyerType', 'zoneId', 'emailVerified', 'emailOptIn', 'isActive', 'role', 'updatedAt'])
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'email', 'phone', 'buyerType', 'zoneId', 'emailVerified', 'emailOptIn', 'isActive', 'role', 'lastReminderSentAt', 'updatedAt'])
           ) ||
           (
             isSignedIn() &&

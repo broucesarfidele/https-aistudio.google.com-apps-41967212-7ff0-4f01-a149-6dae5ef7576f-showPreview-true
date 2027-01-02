@@ -2743,6 +2743,16 @@ export async function runAdminAutoReminders(): Promise<{
         provider: outcome?.provider ?? dispatch.provider,
         error: outcome?.error,
       });
+      if (outcome?.status === 'envoye') {
+        try {
+          await updateDoc(doc(db, 'users', u.id), {
+            lastReminderSentAt: new Date().toISOString(),
+            updatedAt: serverTimestamp(),
+          });
+        } catch {
+          // Non-blocking: reminder email was already sent.
+        }
+      }
     }
   };
 
@@ -2750,6 +2760,23 @@ export async function runAdminAutoReminders(): Promise<{
   await sendGroup(sellers, automation.sellerReminderSubject, automation.sellerReminderMessage);
 
   return { eligible: targets.length, sent, simulated, errors };
+}
+
+export async function markUserReminderSent(
+  userId: string,
+  sentAt: string | null = new Date().toISOString()
+): Promise<{ lastReminderSentAt?: string }> {
+  const ref = doc(db, 'users', userId);
+  const cleanTimestamp = sentAt ? cleanStr(sentAt, 60) : null;
+  try {
+    await updateDoc(ref, {
+      lastReminderSentAt: cleanTimestamp ?? deleteField(),
+      updatedAt: serverTimestamp(),
+    });
+    return { lastReminderSentAt: cleanTimestamp ?? undefined };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `users/${userId}`);
+  }
 }
 
 export async function sendAdminEmailCampaign(payload: {

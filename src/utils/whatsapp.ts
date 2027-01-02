@@ -5,8 +5,20 @@ export function sanitizeWhatsappNumber(raw: string): string {
   return raw.replace(/[^\d]/g, '');
 }
 
+export function normalizeIvoryCoastPhone(raw: string): string {
+  let digits = sanitizeWhatsappNumber(raw);
+  if (!digits) return '';
+  if (digits.startsWith('00')) {
+    digits = digits.slice(2);
+  }
+  if (digits.length === 10 && /^(01|05|07)/.test(digits)) {
+    digits = `225${digits}`;
+  }
+  return digits.length >= 8 ? digits : '';
+}
+
 export function formatPhoneDisplay(raw: string): string {
-  const digits = sanitizeWhatsappNumber(raw);
+  const digits = normalizeIvoryCoastPhone(raw) || sanitizeWhatsappNumber(raw);
   if (digits.startsWith('225') && digits.length === 13) {
     const local = digits.slice(3);
     return `+225 ${local.slice(0, 2)} ${local.slice(2, 4)} ${local.slice(4, 6)} ${local.slice(6, 8)} ${local.slice(8, 10)}`;
@@ -15,8 +27,29 @@ export function formatPhoneDisplay(raw: string): string {
 }
 
 export function buildWhatsappUrl(centralNumber: string, message: string): string {
-  const digits = sanitizeWhatsappNumber(centralNumber) || '2250140393856';
+  const digits = normalizeIvoryCoastPhone(centralNumber) || sanitizeWhatsappNumber(centralNumber) || '2250140393856';
   return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
+}
+
+export function buildUserReminderWhatsappUrl(phone: string, message: string): string | null {
+  const digits = normalizeIvoryCoastPhone(phone);
+  if (!digits) return null;
+  return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
+}
+
+export function formatReminderMessage(
+  template: string,
+  user: { name: string; role: string },
+  siteUrl = 'https://agridmarket.com'
+): string {
+  const fullName = user.name.trim() || 'client';
+  const firstName = fullName.split(/\s+/)[0] || fullName;
+  const roleLabel = user.role === 'seller' ? 'vendeur' : 'acheteur';
+  return template
+    .replace(/\{nom_complet\}/gi, fullName)
+    .replace(/\{nom\}/gi, firstName)
+    .replace(/\{role\}/gi, roleLabel)
+    .replace(/\{site\}/gi, siteUrl);
 }
 
 export function buildGeneralInquiryUrl(centralNumber: string): string {

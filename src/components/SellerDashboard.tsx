@@ -200,7 +200,7 @@ export function SellerDashboard({
     if (t === 'products') return canProducts;
     if (t === 'cover') return canCover;
     if (t === 'users') return canUsers;
-    if (t === 'emails') return canEmails;
+    if (t === 'emails') return owner || canEmails || canUsers;
     if (t === 'reports') return owner || canUsers || (canOrders && canCosts);
     return owner; // 'team' & 'settings' are Owner-only
   };
@@ -349,7 +349,7 @@ export function SellerDashboard({
     },
     { id: 'team', label: `Nos équipes (${teams.length})`, icon: Users },
     { id: 'reports', label: 'Marges & Excel', icon: FileSpreadsheet },
-    { id: 'emails', label: 'E-mails & Relances', icon: Mail },
+    { id: 'emails', label: 'Relances & E-mails', icon: MessageCircle },
     { id: 'settings', label: 'Site, WhatsApp & Zones', icon: Settings },
   ];
   const navItems = allNavItems.filter((item) => isTabAllowed(item.id));
@@ -675,6 +675,27 @@ export function SellerDashboard({
                       >
                         <Users className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>Gérer nos équipes</span>
+                      </button>
+                    </div>
+                  ) : null}
+
+                  {owner || canUsers || canEmails ? (
+                    <div className="rounded-lg border border-[#E2E5E2] bg-white p-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                      <div>
+                        <h2 className="text-base font-semibold text-[#141916]">
+                          Relances gratuites (WhatsApp & E-mails)
+                        </h2>
+                        <p className="mt-1 text-xs leading-relaxed text-[#525C55]">
+                          Rappelez vos services gratuitement à vos acheteurs et vendeurs grâce aux <strong>messages WhatsApp pré-remplis</strong>, à la copie rapide des numéros pour vos listes de diffusion WhatsApp Business et au suivi quotidien partagé.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setTab('emails')}
+                        className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-md border border-[#1F4A3A] bg-white px-4 py-2 text-xs font-medium text-[#1F4A3A] hover:bg-[#EBF1EE] whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Ouvrir les relances</span>
                       </button>
                     </div>
                   ) : null}
@@ -1513,11 +1534,12 @@ export function SellerDashboard({
                 />
               ) : null}
 
-              {/* Automated Emails, Verification & Campaigns */}
-              {tab === 'emails' && canEmails ? (
+              {/* Free WhatsApp Reminders & Automated Emails / Campaigns */}
+              {tab === 'emails' && (owner || canEmails || canUsers) ? (
                 <EmailAutomationPanel
                   currentUser={currentUser}
                   canReadUsers={owner || canUsers}
+                  canAccessEmails={owner || canEmails}
                   onToast={onToast}
                 />
               ) : null}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { CheckCircle2, Mail, RefreshCw, Send, Trash2 } from 'lucide-react';
+import { CheckCircle2, Mail, MessageCircle, RefreshCw, Send, Trash2 } from 'lucide-react';
 import type {
   AuthUser,
   EmailAudience,
@@ -16,10 +16,12 @@ import {
   updateAdminEmailSettings,
 } from '../utils/api';
 import { formatDateFr } from '../utils/format';
+import { WhatsAppRemindersPanel } from './WhatsAppRemindersPanel';
 
 interface EmailAutomationPanelProps {
   currentUser: AuthUser;
   canReadUsers?: boolean;
+  canAccessEmails?: boolean;
   onToast: (message: string) => void;
 }
 
@@ -37,10 +39,14 @@ const LOG_TYPE_LABELS: Record<EmailLogEntry['type'], string> = {
 export function EmailAutomationPanel({
   currentUser,
   canReadUsers = true,
+  canAccessEmails = true,
   onToast,
 }: EmailAutomationPanelProps) {
+  const [channel, setChannel] = useState<'whatsapp' | 'email'>(
+    canReadUsers ? 'whatsapp' : 'email'
+  );
   const [data, setData] = useState<EmailOverviewData | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(canAccessEmails);
   const [error, setError] = useState('');
   const [confirmClear, setConfirmClear] = useState(false);
 
@@ -66,6 +72,10 @@ export function EmailAutomationPanel({
   const [sendingCampaign, setSendingCampaign] = useState(false);
 
   const loadEmails = useCallback(async () => {
+    if (!canAccessEmails) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError('');
     try {
@@ -79,7 +89,7 @@ export function EmailAutomationPanel({
     } finally {
       setLoading(false);
     }
-  }, [canReadUsers]);
+  }, [canAccessEmails, canReadUsers]);
 
   useEffect(() => {
     void loadEmails();
@@ -177,18 +187,70 @@ export function EmailAutomationPanel({
     }
   };
 
+  const effectiveChannel =
+    channel === 'whatsapp' && canReadUsers
+      ? 'whatsapp'
+      : canAccessEmails
+      ? 'email'
+      : 'whatsapp';
+
+  const channelSwitcher =
+    canReadUsers && canAccessEmails ? (
+      <div className="inline-flex rounded-md border border-[#E2E5E2] bg-white p-1">
+        <button
+          type="button"
+          onClick={() => setChannel('whatsapp')}
+          className={`inline-flex min-h-[36px] items-center gap-1.5 rounded px-3.5 py-1.5 text-xs font-medium cursor-pointer transition-colors ${
+            effectiveChannel === 'whatsapp'
+              ? 'bg-[#1F4A3A] text-white'
+              : 'text-[#525C55] hover:bg-[#EFF2F0] hover:text-[#141916]'
+          }`}
+        >
+          <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>Relances WhatsApp (gratuit)</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setChannel('email')}
+          className={`inline-flex min-h-[36px] items-center gap-1.5 rounded px-3.5 py-1.5 text-xs font-medium cursor-pointer transition-colors ${
+            effectiveChannel === 'email'
+              ? 'bg-[#1F4A3A] text-white'
+              : 'text-[#525C55] hover:bg-[#EFF2F0] hover:text-[#141916]'
+          }`}
+        >
+          <Mail className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>E-mails & Automatisations</span>
+        </button>
+      </div>
+    ) : null;
+
+  if (effectiveChannel === 'whatsapp' && canReadUsers) {
+    return (
+      <div className="space-y-6">
+        {channelSwitcher}
+        <WhatsAppRemindersPanel onToast={onToast} />
+      </div>
+    );
+  }
+
   if (loading && !data) {
     return (
-      <div className="rounded-lg border border-[#E2E5E2] bg-white p-8 text-center text-sm text-[#525C55]">
-        Chargement de l’espace e-mails et relances...
+      <div className="space-y-6">
+        {channelSwitcher}
+        <div className="rounded-lg border border-[#E2E5E2] bg-white p-8 text-center text-sm text-[#525C55]">
+          Chargement de l’espace e-mails et relances...
+        </div>
       </div>
     );
   }
 
   if (error && !data) {
     return (
-      <div className="rounded-lg border border-red-200 bg-red-50 p-6 text-sm text-red-800">
-        {error}
+      <div className="space-y-6">
+        {channelSwitcher}
+        <div className="rounded-lg border border-red-200 bg-red-50 p-6 text-sm text-red-800">
+          {error}
+        </div>
       </div>
     );
   }
@@ -197,6 +259,7 @@ export function EmailAutomationPanel({
 
   return (
     <div className="space-y-6">
+      {channelSwitcher}
       {/* Provider Connection Status */}
       <div
         className={`rounded-lg border p-5 ${
